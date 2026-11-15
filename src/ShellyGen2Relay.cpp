@@ -1,4 +1,5 @@
 #include "ShellyGen2Relay.h"
+#include "ApDevice.h"
 #include <new>
 
 ShellyGen2Relay *ShellyGen2Relay::recover(const char *nvsNamespace, uint8_t idx, EntityType type)
@@ -28,9 +29,9 @@ ShellyGen2Relay *ShellyGen2Relay::onboard(const char *nvsNamespace, uint8_t idx,
 }
 
 
-bool ShellyGen2Relay::buildSwitchRequest(bool on, char *buffer, size_t len)
+bool ShellyGen2Relay::buildSwitchRequest(bool on, char *buffer, size_t len) const
 {
-    if (len < RELAY_REQUEST_LEN)
+    if (len < REQUEST_URI_LEN)
         return false;
     if (on)
     {
@@ -56,7 +57,7 @@ bool ShellyGen2Relay::applyResponse(JsonObjectConst data)
         return false; // Index passt nicht zur Antwort, keinen Zustand raten
     if(!output.is<bool>())
         return false;
-    actualOn = output.as<bool>();
+    _actualOn = output.as<bool>();
     return true;
 }
 

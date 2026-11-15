@@ -33,7 +33,7 @@ namespace
 // D27: builds the URI only - sending is the NetworkWorker's job
 TEST_F(ShellyRelay, SwitchOnCarriesTheFailsafe)
 {
-    char uri[RELAY_REQUEST_LEN] = {};
+    char uri[REQUEST_URI_LEN] = {};
     ASSERT_TRUE(relay->buildSwitchRequest(true, uri, sizeof(uri)));
     EXPECT_STREQ(uri, "rpc/Switch.Set?id=0&on=true&toggle_after=300");
 
@@ -45,7 +45,7 @@ TEST_F(ShellyRelay, SwitchOnCarriesTheFailsafe)
 // D27: toggle_after on OFF would switch the relay back ON after the timer (finding 1, 2026-09-26)
 TEST_F(ShellyRelay, SwitchOffHasNoTimer)
 {
-    char uri[RELAY_REQUEST_LEN] = {};
+    char uri[REQUEST_URI_LEN] = {};
     ASSERT_TRUE(relay->buildSwitchRequest(false, uri, sizeof(uri)));
     EXPECT_STREQ(uri, "rpc/Switch.Set?id=0&on=false");
 }
@@ -57,14 +57,14 @@ TEST_F(ShellyRelay, RequestUsesOutputIdxNotPosition)
     data["entities"][0]["output"] = 2;
     DevicePtr other = onboard(1, data);
     ASSERT_NE(other, nullptr);
-    char uri[RELAY_REQUEST_LEN] = {};
+    char uri[REQUEST_URI_LEN] = {};
     relayAt(*other, 0)->buildSwitchRequest(false, uri, sizeof(uri));
     EXPECT_STREQ(uri, "rpc/Switch.Set?id=2&on=false");
 }
 
 TEST_F(ShellyRelay, TooSmallBufferIsRefused) // D28
 {
-    char uri[RELAY_REQUEST_LEN - 1] = {};
+    char uri[REQUEST_URI_LEN - 1] = {};
     EXPECT_FALSE(relay->buildSwitchRequest(true, uri, sizeof(uri)));
 }
 

@@ -76,12 +76,12 @@ namespace SensorManager
         nextSensorId++;
         return success;
     }
-    bool readSensor(float &value, bool raw, uint8_t sensorId)
+    bool readSensor(float &value, bool raw, uint8_t sensorId,unsigned long now)
     {
         SensorBase *s = find(sensorId);
         if (!s)
             return false;
-        return s->read(value, raw);
+        return s->read(value, raw, now);
     }
 
     bool getSensorCalibrationJson(char *buffer, size_t len, uint8_t sensorId)
@@ -206,14 +206,14 @@ namespace SensorManager
         s->reset();
     }
 
-    void printSensorsToSerial()
+    void printSensorsToSerial(unsigned long now)
     {
         for (SensorBase *s : sensors)
         {
             const char *name = s->getName();
 
             float value;
-            if (s->read(value, false))
+            if (s->read(value, false, now))
             {
                 const char *unit = s->getUnit();
                 Serial.printf("[%d] %s (%s): %.2f %s\n", s->getSensorId(), name, s->getType(), value, unit);

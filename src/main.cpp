@@ -70,6 +70,6 @@ void loop()
   if (now - lastSensorPrint >= 5000)
   {
     lastSensorPrint = now;
-    SensorManager::printSensorsToSerial();
+    SensorManager::printSensorsToSerial(now);
   }
 }
