@@ -4,14 +4,15 @@
 #include <atomic>
 
 constexpr const int DEFAULT_FAILSAFE_TIMEOUT_SEC = 300;
-constexpr const int MIN_FAILSAFE_SEC=30;
+constexpr const int MIN_FAILSAFE_SEC = 30;
 constexpr const char CONFIG_KEY_FAILSAFE_TIMEOUT[] = "failsafe";
 static_assert(sizeof(CONFIG_KEY_FAILSAFE_TIMEOUT) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
 constexpr const char CONFIG_KEY_OUTPUT[] = "output";
 static_assert(sizeof(CONFIG_KEY_OUTPUT) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
 constexpr const char CONFIG_KEY_RELAY_MODE[] = "mode";
 static_assert(sizeof(CONFIG_KEY_RELAY_MODE) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
-
+constexpr const unsigned long RETRY_PAUSE_MS = 10000;
+constexpr const unsigned long DECISION_MAX_AGE_MS = 10000;
 
 /**
  * @brief who decides the relay state: the switching rule (AUTO) or the user (FORCED_*)
@@ -19,12 +20,12 @@ static_assert(sizeof(CONFIG_KEY_RELAY_MODE) - 1 <= ENTITY_KEY_NAME_MAX, "entity 
  */
 enum class RelayMode
 {
-    AUTO=0,
-    FORCED_ON=1,
-    FORCED_OFF=2,
+    AUTO = 0,
+    FORCED_ON = 1,
+    FORCED_OFF = 2,
     // RAM-only, never written: the NVS holds a mode this firmware does not know (e.g. after a
     // firmware rollback). The GUI reports it, setMode() refuses it as a new value.
-    NOT_IN_LIST=255
+    NOT_IN_LIST = 255
 };
 
 // Base for every switchable entity (relay output), regardless of manufacturer.
@@ -38,7 +39,7 @@ class ApDeviceRelayBase : public EntityBase
 public:
     virtual ~ApDeviceRelayBase() = default;
 
-    virtual bool buildSwitchRequest(bool on, char *buffer, size_t len) = 0;
+    virtual bool buildSwitchRequest(bool on, char *buffer, size_t len) const = 0;
 
     bool getActualOn() const;
     bool getDesiredOn() const;
@@ -52,11 +53,20 @@ public:
 
     uint8_t getOutputIdx() const;
 
+    unsigned long getLastDecision() const;
+    void setLastDecision(unsigned long now);
+
+    unsigned long getLastSwitchSent() const;
+    void setLastSwitchSent(unsigned long now);
+
+    bool getDueRequest(unsigned long now, ApDeviceRequest &request) const override;
+    void confirmRequest(unsigned long now) override;
+
 protected:
     ApDeviceRelayBase(const char *nvsNamespace, uint8_t idx, EntityType type);
     bool load() override;
     bool write(JsonObjectConst data) override;
-    std::atomic<bool> actualOn{false}; // set by the concrete class's applyResponse()
+    std::atomic<bool> _actualOn{false}; // set by the concrete class's applyResponse()
 
 private:
     void loadFailsafe();
@@ -64,5 +74,8 @@ private:
     std::atomic<bool> _desiredOn{false};
     std::atomic<RelayMode> _mode{RelayMode::AUTO};
     std::atomic<int> _failsafeSeconds{DEFAULT_FAILSAFE_TIMEOUT_SEC};
-    uint8_t _outputIdx=0;
+    uint8_t _outputIdx = 0;
+
+    std::atomic<unsigned long> _lastDecision{0};
+    std::atomic<unsigned long> _lastSwitchSent{0};
 };

@@ -74,6 +74,14 @@ bool ApDevice::load()
             Logger::log(Logger::ErrorLevel::ERROR, msg);
             return false;
         }
+        long updateTime = 0;
+        if (NvsStorage::readLong(CONFIG_KEY_UPDATE_TIME, updateTime))
+        {
+            if (updateTime > 0)
+            {
+                _updateTime = updateTime;
+            }
+        }
         entityCount = static_cast<uint8_t>(count);
     }
 
@@ -222,9 +230,9 @@ void ApDevice::erase()
 // The device answered a status request: it is reachable. MAC verification happens
 // in the NetworkWorker before this is called - by the time applyResponse() runs, the
 // caller has already confirmed this response really came from this device.
-bool ApDevice::applyResponse(JsonObjectConst data)
+bool ApDevice::applyResponse(JsonObjectConst data, unsigned long now)
 {
-    setOnline(true);
+    setOnline(true, now);
     for (EntityBase *entity : entities)
     {
         if (entity)
@@ -308,11 +316,11 @@ bool ApDevice::setName(const char *name)
 
 bool ApDevice::isOnline() const { return _online; }
 
-void ApDevice::setOnline(bool online)
+void ApDevice::setOnline(bool online, unsigned long now)
 {
     _online = online;
     if (online)
-        _lastSeen = millis();
+        _lastSeen = now;
 }
 
 unsigned long ApDevice::getLastSeen() const { return _lastSeen; }
@@ -341,6 +349,55 @@ bool ApDevice::hasData(uint8_t id)
     nvsNamespace(id, ns, sizeof(ns));
     NvsStorage::Session session(ns, true);
     return NvsStorage::hasKey(CONFIG_KEY_DEVICE_TYPE);
+}
+
+unsigned long ApDevice::getLastTry() const { return _lastTry; }
+void ApDevice::setLastTry(unsigned long now) { _lastTry = now; }
+long ApDevice::getUpdateTime() const { return _updateTime; }
+bool ApDevice::setUpdateTime(long updateTime)
+{
+    if (updateTime <= 0)
+    {
+        Logger::log(Logger::ErrorLevel::WARN, "updateTime could not be less or equal zero");
+        return false;
+    }
+    char ns[NvsStorage::NVS_KEY_LEN] = {};
+    nvsNamespace(_id, ns, sizeof(ns));
+    NvsStorage::Session session(ns, false);
+    if (NvsStorage::writeLong(CONFIG_KEY_UPDATE_TIME, updateTime))
+    {
+        _updateTime = updateTime;
+        return true;
+    }
+    return false;
+}
+uint8_t ApDevice::getDueRequests(unsigned long now, ApDeviceRequest *requests, uint8_t max) const
+{
+    if(max==0) return 0;
+    uint8_t count =0;
+    for (auto entity:entities){
+        if(entity==nullptr){
+            continue;
+        }
+        if(entity->getDueRequest(now,requests[count])){
+            count++;
+            if(count==max){
+                return count;
+            }
+        }
+    }
+    return count;
+}
+bool ApDevice::isStatusDue(unsigned long now)const{
+    if(_lastTry==0) return true;
+    return now -_lastTry >= (_online ? static_cast<unsigned long>(_updateTime) : OFFLINE_RETRY_MS);
+}
+bool ApDevice::getStatusRequest(char *buffer, size_t len) const{
+    return deviceTypeToStatusRequest(_deviceType,buffer,len);
+}
+void ApDevice::confirmRequest(const ApDeviceRequest &request, unsigned long now){
+    EntityBase *entity=getEntity(request.entityIdx);
+    if(entity!=nullptr) entity->confirmRequest(now);
 }
 
 // private

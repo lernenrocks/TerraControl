@@ -2,6 +2,7 @@
 #include "NvsStorage.h"
 #include "Logger.h"
 #include <Arduino.h>
+#include "ApDevice.h"
 
 namespace
 {
@@ -58,7 +59,7 @@ bool ApDeviceRelayBase::write(JsonObjectConst data)
     return true;
 }
 
-bool ApDeviceRelayBase::getActualOn() const { return actualOn; }
+bool ApDeviceRelayBase::getActualOn() const { return _actualOn; }
 bool ApDeviceRelayBase::getDesiredOn() const { return _desiredOn; }
 void ApDeviceRelayBase::setDesiredOn(bool on) { _desiredOn = on; }
 
@@ -73,7 +74,7 @@ bool ApDeviceRelayBase::setMode(RelayMode mode)
     char key[NvsStorage::NVS_KEY_LEN] = {};
     nvsKey(CONFIG_KEY_RELAY_MODE, key, sizeof(key));
     NvsStorage::Session session(EntityBase::nvsNamespace(), false);
-    if(!NvsStorage::writeInt(key, static_cast<int>(mode)))
+    if (!NvsStorage::writeInt(key, static_cast<int>(mode)))
         return false;
     _mode = mode;
     return true;
@@ -82,8 +83,8 @@ uint8_t ApDeviceRelayBase::getOutputIdx() const { return _outputIdx; }
 int ApDeviceRelayBase::getFailsafeSeconds() const { return _failsafeSeconds; }
 bool ApDeviceRelayBase::setFailsafeSeconds(int seconds)
 {
-    if (seconds <MIN_FAILSAFE_SEC)
-    { 
+    if (seconds < MIN_FAILSAFE_SEC)
+    {
         return false;
     }
     char key[NvsStorage::NVS_KEY_LEN] = {};
@@ -93,6 +94,39 @@ bool ApDeviceRelayBase::setFailsafeSeconds(int seconds)
         return false;
     _failsafeSeconds = seconds;
     return true;
+}
+
+unsigned long ApDeviceRelayBase::getLastDecision() const { return _lastDecision; }
+void ApDeviceRelayBase::setLastDecision(unsigned long now) { _lastDecision = now; }
+
+unsigned long ApDeviceRelayBase::getLastSwitchSent() const { return _lastSwitchSent; }
+void ApDeviceRelayBase::setLastSwitchSent(unsigned long now) { _lastSwitchSent = now; }
+
+bool ApDeviceRelayBase::getDueRequest(unsigned long now, ApDeviceRequest &request) const
+{
+    if (_lastDecision == 0)
+        return false;
+    const bool neverSent= _lastSwitchSent==0; //after boot
+    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;  // sensor value not old
+    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS; // pause between requests prevents polling
+    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2;// renewDue refresh toggle_after
+    request.entityIdx = getIndex();
+    if (!_desiredOn) // soll aus
+    {
+        if (_actualOn && pauseOver)
+            return buildSwitchRequest(false, request.uri, sizeof(request.uri));
+        return false;
+    }
+    if (!fresh) // soll an, aber Controller entscheidet nicht mehr
+        return false;
+    const bool due = _actualOn ? renewDue : pauseOver; // an: Erneuerung fällig? aus: Pause vorbei?
+    if (due)
+        return buildSwitchRequest(true, request.uri, sizeof(request.uri));
+    return false;
+}
+void ApDeviceRelayBase::confirmRequest(unsigned long now)
+{
+    setLastSwitchSent(now);
 }
 // private
 void ApDeviceRelayBase::loadFailsafe()

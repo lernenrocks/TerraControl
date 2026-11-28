@@ -43,9 +43,8 @@ TEST_F(Sensor, ShellyResponseFillsAllEntities)
 {
     DevicePtr plug = onboardPlugS();
     ASSERT_NE(plug, nullptr);
-    FakeArduino::now = 12345;
     JsonDoc doc;
-    EXPECT_TRUE(plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS)));
+    EXPECT_TRUE(plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS),12345));
 
     EXPECT_TRUE(plug->isOnline());
     EXPECT_EQ(plug->getLastSeen(), 12345u);
@@ -141,7 +140,7 @@ TEST_F(Sensor, EmptyPositionDoesNotStopTheOthers)
     ASSERT_EQ(plug->getEntity(2), nullptr);
 
     JsonDoc doc;
-    EXPECT_TRUE(plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS)));
+    EXPECT_TRUE(plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS),12345));
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 1)), 12.5f);
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 3)), 43.4f);
 }

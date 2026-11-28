@@ -20,7 +20,7 @@ public:
     SensorBase(uint8_t sensorId, const char *type, int defaultPrecision, const char *defaultUnit);
     virtual ~SensorBase() = default;
 
-    bool read(float &value, bool raw);
+    bool read(float &value, bool raw, unsigned long now);
 
     virtual bool getCalibrationJson(char *buffer, size_t len) = 0;
     virtual bool getCalibrationValuesJson(char *buffer, size_t len) = 0;

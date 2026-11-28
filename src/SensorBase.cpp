@@ -6,11 +6,11 @@ SensorBase::SensorBase(uint8_t sensorId, const char *type, int defaultPrecision,
     ensureDefaults(defaultPrecision, defaultUnit);
 }
 
-bool SensorBase::read(float &value, bool raw)
+bool SensorBase::read(float &value, bool raw, unsigned long now)
 {
     if (!readRaw(value))
         return false;
-    _lastValid=millis();
+    _lastValid=now;
     if (!raw)
     {
         value = value * getScale() + getOffset();
