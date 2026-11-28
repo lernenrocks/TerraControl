@@ -103,6 +103,19 @@ The full reasoning, including rejected alternatives and the date each decision w
 | `DigestAuth` / `HttpClient` | SHA-256 Digest Auth over a plain `WiFiClient`, no heap |
 | `NvsStorage` | Persistent settings, mirrored in RAM |
 
+Source layout - one folder per module, header next to its source file:
+
+| Folder | Contents |
+|---|---|
+| `src/devices/` | Device/entity layer for everything on the access point (Shellys, later C3 nodes) |
+| `src/sensors/` | Locally wired sensors |
+| `src/network/` | Network worker, WiFi, HTTP client, Digest Auth |
+| `src/storage/` | NVS access |
+| `src/system/` | MainUnit settings, logging, credential hygiene |
+| `include/` | Local configuration only (`wifi_config.h` is not in the repository) |
+
+Includes name the module (`#include "devices/ApDevice.h"`), so every file shows at the top which modules it depends on.
+
 ## Roadmap
 
 - [x] Shelly Gen2/3 control with SHA-256 Digest Auth *(prototype — being rebuilt on the new device layer)*
