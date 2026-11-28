@@ -8,11 +8,11 @@
 #include <ArduinoJson.h>
 #include "FakeNvs.h"
 #include "Arduino.h"
-#include "NvsStorage.h"
-#include "ApDevice.h"
-#include "ApDeviceRelayBase.h"
-#include "ApDeviceSensor.h"
-#include "ApDeviceTemplates.h"
+#include "storage/NvsStorage.h"
+#include "devices/ApDevice.h"
+#include "devices/ApDeviceRelayBase.h"
+#include "devices/ApDeviceSensor.h"
+#include "devices/ApDeviceTemplates.h"
 #include "Responses.h"
 
 // unique_ptr deletes the device when the test ends - no manual delete, no leak on an early

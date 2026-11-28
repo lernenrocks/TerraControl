@@ -8,11 +8,11 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include "wifi_config.h"
-#include "WiFiManager.h"
-#include "SensorManager.h"
-#include "SoilMoisture.h"
-#include "SensorTypes.h" // @note remove if loading from JSON is implemented
-#include "NvsStorage.h"
+#include "network/WiFiManager.h"
+#include "sensors/SensorManager.h"
+#include "sensors/SoilMoisture.h"
+#include "sensors/SensorTypes.h" // @note remove if loading from JSON is implemented
+#include "storage/NvsStorage.h"
 
 #define APP_VERSION "0.1"
 

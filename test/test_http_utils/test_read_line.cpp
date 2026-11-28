@@ -4,7 +4,7 @@
  */
 #include <gtest/gtest.h>
 #include <string>
-#include "HttpClient.h"
+#include "network/HttpClient.h"
 
 namespace
 {

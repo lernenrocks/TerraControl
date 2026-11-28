@@ -2,7 +2,7 @@
 // The registry keeps its devices in a file-scope array that survives from test to test:
 // SetUp() starts from an empty NVS, TearDown() removes every device again.
 #include "TestSupport.h"
-#include "ApDeviceRegistry.h"
+#include "devices/ApDeviceRegistry.h"
 
 namespace
 {
