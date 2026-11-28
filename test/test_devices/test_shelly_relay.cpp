@@ -1,7 +1,7 @@
 // D: ShellyGen2Relay - building the switch request and reading the relay state from the
 // device status. applyResponse() must never guess a state.
 #include "TestSupport.h"
-#include "ShellyGen2Relay.h"
+#include "devices/ShellyGen2Relay.h"
 
 namespace
 {
