@@ -109,8 +109,7 @@ bool ApDeviceRelayBase::getDueRequest(unsigned long now, ApDeviceRequest &reques
     const bool neverSent= _lastSwitchSent==0; //after boot
     const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;  // sensor value not old
     const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS; // pause between requests prevents polling
-    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2;
-    // reneDue refresh toggle_after
+    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2;// renewDue refresh toggle_after
     request.entityIdx = getIndex();
     if (!_desiredOn) // soll aus
     {
