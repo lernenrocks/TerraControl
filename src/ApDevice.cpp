@@ -371,6 +371,34 @@ bool ApDevice::setUpdateTime(long updateTime)
     }
     return false;
 }
+uint8_t ApDevice::getDueRequests(unsigned long now, ApDeviceRequest *requests, uint8_t max) const
+{
+    if(max==0) return 0;
+    uint8_t count =0;
+    for (auto entity:entities){
+        if(entity==nullptr){
+            continue;
+        }
+        if(entity->getDueRequest(now,requests[count])){
+            count++;
+            if(count==max){
+                return count;
+            }
+        }
+    }
+    return count;
+}
+bool ApDevice::isStatusDue(unsigned long now)const{
+    if(_lastTry==0) return true;
+    return now -_lastTry >= (_online ? static_cast<unsigned long>(_updateTime) : OFFLINE_RETRY_MS);
+}
+bool ApDevice::getStatusRequest(char *buffer, size_t len) const{
+    return deviceTypeToStatusRequest(_deviceType,buffer,len);
+}
+void ApDevice::confirmRequest(const ApDeviceRequest &request, unsigned long now){
+    EntityBase *entity=getEntity(request.entityIdx);
+    if(entity!=nullptr) entity->confirmRequest(now);
+}
 
 // private
 void ApDevice::nvsNamespace(uint8_t id, char *buffer, size_t len)

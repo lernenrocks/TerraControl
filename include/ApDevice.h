@@ -71,6 +71,11 @@ public:
     long getUpdateTime()const;
     bool setUpdateTime(long updateTime);
 
+    uint8_t getDueRequests(unsigned long now, ApDeviceRequest *requests, uint8_t max) const;
+    bool isStatusDue(unsigned long now) const;
+    bool getStatusRequest(char *buffer, size_t len) const;
+    void confirmRequest(const ApDeviceRequest &request, unsigned long now);
+
 private:
     explicit ApDevice(const uint8_t id);
     std::vector<EntityBase *> entities;
