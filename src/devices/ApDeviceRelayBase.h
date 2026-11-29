@@ -28,6 +28,22 @@ enum class RelayMode
     NOT_IN_LIST = 255
 };
 
+constexpr const char *relayModeToString(RelayMode mode)
+{
+    switch (mode)
+    {
+    case RelayMode::AUTO:
+        return "AUTO";
+    case RelayMode::FORCED_ON:
+        return "FORCED_ON";
+    case RelayMode::FORCED_OFF:
+        return "FORCED_OFF";
+    case RelayMode::NOT_IN_LIST:
+        return "NOT_IN_LIST";
+    }
+    return "unknown";
+}
+
 // Base for every switchable entity (relay output), regardless of manufacturer.
 // Adds the Controller's decision surface (desiredOn, mode) and the confirmed device
 // state (actualOn) on top of the generic EntityBase, so the Controller can reach any
@@ -41,6 +57,8 @@ public:
 
     virtual bool buildSwitchRequest(bool on, char *buffer, size_t len) const = 0;
 
+    static constexpr Capability CAPABILITY = Capability::RELAY;
+    
     bool getActualOn() const;
     bool getDesiredOn() const;
     void setDesiredOn(bool on);
@@ -67,7 +85,7 @@ protected:
     bool load() override;
     bool write(JsonObjectConst data) override;
     std::atomic<bool> _actualOn{false}; // set by the concrete class's applyResponse()
-
+    void *getCapability(Capability c) override;
 private:
     void loadFailsafe();
     void loadMode();

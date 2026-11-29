@@ -53,8 +53,14 @@ namespace
             for (uint8_t i = 0; i < count; i++)
             {
                 WiFiClient client;
-                sent[i] = DigestAuth::digestAuthRequest(ip, requests[i].uri, user, password, client) == 200; // Http status 200 is ok
+                const int status = DigestAuth::digestAuthRequest(ip, requests[i].uri, user, password, client);
+                sent[i] = status == 200; // Http status 200 is ok
                 client.stop();
+                // TEST ONLY: every switch request with its result - in operation this would write
+                // one line per relay every failsafe/2 (renewal); decide with the NOR logging (step 7)
+                char msg[REQUEST_URI_LEN + 32] = {};
+                snprintf(msg, sizeof(msg), "dev %u switch %s -> %d", id, requests[i].uri, status);
+                Logger::log(sent[i] ? Logger::ErrorLevel::MESSAGE : Logger::ErrorLevel::WARN, msg);
             }
             if (count > 0)
                 vTaskDelay(pdMS_TO_TICKS(50));
@@ -67,12 +73,15 @@ namespace
         }
         SecureUtils::ensureZero(password, sizeof(password));
         // process response
+        bool onlineChanged = false; // logged after the lock is released (logging may block)
+        bool onlineNow = false;
         {
             const unsigned long now = millis();
             ApDeviceRegistry::Lock lock;
             ApDevice *device = ApDeviceRegistry::find(lock, id);
             if (!device)
                 return;
+            const bool wasOnline = device->isOnline();
             device->setLastTry(now);
             if (ok)
             {
@@ -85,6 +94,14 @@ namespace
             }
             else
                 device->setOnline(false, now);
+            onlineNow = device->isOnline();
+            onlineChanged = onlineNow != wasOnline;
+        }
+        if (onlineChanged) // only the change, not every poll
+        {
+            char msg[32] = {};
+            snprintf(msg, sizeof(msg), "dev %u %s", id, onlineNow ? "online" : "offline");
+            Logger::log(onlineNow ? Logger::ErrorLevel::MESSAGE : Logger::ErrorLevel::WARN, msg);
         }
         static bool reported = false;
         if (ok && !reported)

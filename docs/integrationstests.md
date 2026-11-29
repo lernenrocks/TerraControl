@@ -2,11 +2,37 @@
 
 To be performed manually before every merge to `main`.
 
+## Current Checklist (Soft-AP, Device/Entity layer, switching model B)
+
+Test setup: MainUnit (ESP32 DevKit V1) with its own access point, 3 Shelly Plug S Gen3 onboarded from
+`wifi_config.h`, a ~50 W lamp on device 0, DHT22 on GPIO 25. Flash erased once (`pio run -t erase`).
+Timed relay test: build with `-D HW_TEST_SEQUENCE` (see the comment above the sequence in `src/main.cpp`
+for parameters and expected behaviour).
+
+| # | Test | Expected | 2026-11-29 |
+|---|---|---|---|
+| 1 | Boot with empty NVS | `test onboarding … ok` for all three plugs | ✅ |
+| 2 | Plugs connect | status lines change from `OFFLINE (never seen)` to `online`, measurements appear | ✅ |
+| 3 | Switch on (`FORCED_ON`) | `switch …on=true&toggle_after=30 -> 200`, `actual=on` | ✅ |
+| 4 | Failsafe renewal | relay stays on 90 s with a 30 s failsafe, renewal about every 15 s | ✅ |
+| 5 | Switch off (`FORCED_OFF`) | `switch …on=false -> 200`, `actual=off` | ✅ |
+| 6 | No decision (`AUTO` without rule, or invalid sensor) | relay drops by itself via `toggle_after`, no `on=false` request | ✅ |
+| 7 | Unplug a plug | `dev N offline`, retries every 30 s, other plugs unaffected | ✅ |
+| 8 | Plug it back in | `dev N online` within 30 s | ✅ |
+| 9 | Restart the MainUnit while a relay is on | no `switch` line after boot until a decision exists; relay only drops via its own timer | ✅ |
+| 10 | DHT22 rule (proof of concept) | lamp off above 30 °C, on again below 28 °C, nothing switched in between | ✅ |
+| 11 | No crash after >5 min | longest run ~25 min without restart | ✅ |
+
+Measured: JSON document 1565 of 6144 bytes (Plug S), worker stack 3368 bytes left of 14336. After a
+MainUnit restart the plugs need ~30 s to reconnect to the access point.
+
+Still open: Power Strip Gen4 and Outdoor Plug S Gen3 (need their own templates), unknown MAC ignored.
+
+---
+
 > **Prototype results.** The checklist below documents tests run on the
 > prototype (mDNS discovery, `DataHub`, `WiFiWorker`), before the Soft-AP
-> and the Device/Entity redesign. Those modules no longer exist. A checklist
-> for the current architecture follows once the NetworkWorker and Controller
-> are rebuilt.
+> and the Device/Entity redesign. Those modules no longer exist.
 
 ---
 

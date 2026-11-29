@@ -164,6 +164,13 @@ bool ApDeviceSensor::setUnit(const char *unit)
     }
     return false;
 }
+//protected
+void *ApDeviceSensor::getCapability(Capability c)
+{
+    if(c==Capability::MEASUREMENT)
+        return static_cast<ApDeviceSensor*> (this);
+    else return EntityBase::getCapability(c);
+} 
 
 // private
 ApDeviceSensor::ApDeviceSensor(const char *nvsNamespace, const uint8_t idx, EntityType type)

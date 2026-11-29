@@ -128,6 +128,13 @@ void ApDeviceRelayBase::confirmRequest(unsigned long now)
 {
     setLastSwitchSent(now);
 }
+void *ApDeviceRelayBase::getCapability(Capability c)
+{
+    if(c == Capability::RELAY)
+        return static_cast<ApDeviceRelayBase *>(this);
+    return EntityBase::getCapability(c);
+}
+
 // private
 void ApDeviceRelayBase::loadFailsafe()
 {
