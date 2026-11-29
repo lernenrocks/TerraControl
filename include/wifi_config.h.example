@@ -6,6 +6,7 @@
 
 // ESP32 Soft-AP password (Shellys and remote sensors connect here)
 #define AP_WIFI_PW "your-ap-password"
+#define AP_SSID "your-ap-ssid" // SSID of the Soft-AP; test setup writes it into System (the Shellys know this one)
 
 // Shelly credentials (Digest Auth)
 #define RELAY_USER "admin"
