@@ -26,6 +26,7 @@ namespace
         {
             DeviceTest::SetUp();
             ApDeviceRegistry::init();
+            Controller::setPocTemperature(0.0f, false); // proof of concept off unless a test sets it
         }
         void TearDown() override
         {
@@ -180,4 +181,80 @@ TEST_F(ControllerTest, NoDevicesNoProblem)
     Controller::update(T); // empty registry: nothing to do, no crash, lock released again
     ApDeviceRegistry::Lock lock;
     EXPECT_EQ(ApDeviceRegistry::getFreeSlots(), DEVICE_MAX);
+}
+
+// ---------- PROOF OF CONCEPT: DHT22 #0 -> relay of device 0 (on < 28 °C, off > 30 °C) ----------
+
+TEST_F(ControllerTest, PocColdSwitchesOn)
+{
+    createPlug(TEST_MAC);
+    Controller::setPocTemperature(25.0f, true);
+    Controller::update(T);
+    withRelay(0, [](ApDeviceRelayBase &relay) {
+        EXPECT_TRUE(relay.getDesiredOn());
+        EXPECT_EQ(relay.getLastDecision(), T);
+    });
+}
+
+TEST_F(ControllerTest, PocHotSwitchesOff)
+{
+    createPlug(TEST_MAC);
+    withRelay(0, [](ApDeviceRelayBase &relay) { relay.setDesiredOn(true); });
+    Controller::setPocTemperature(30.5f, true);
+    Controller::update(T);
+    withRelay(0, [](ApDeviceRelayBase &relay) {
+        EXPECT_FALSE(relay.getDesiredOn());
+        EXPECT_EQ(relay.getLastDecision(), T);
+    });
+}
+
+TEST_F(ControllerTest, PocBetweenTheSwitchingPointsKeepsTheLastDecision)
+{
+    createPlug(TEST_MAC);
+    Controller::setPocTemperature(25.0f, true); // cold: on
+    Controller::update(T);
+    Controller::setPocTemperature(29.0f, true); // warming up, still in the band: stays on
+    Controller::update(T + 1000);
+    withRelay(0, [](ApDeviceRelayBase &relay) {
+        EXPECT_TRUE(relay.getDesiredOn());
+        EXPECT_EQ(relay.getLastDecision(), T + 1000) << "keeping is a decision too";
+    });
+    Controller::setPocTemperature(31.0f, true); // hot: off
+    Controller::update(T + 2000);
+    Controller::setPocTemperature(29.0f, true); // cooling down, in the band: stays off
+    Controller::update(T + 3000);
+    withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_FALSE(relay.getDesiredOn()); });
+}
+
+TEST_F(ControllerTest, PocExactlyAtTheSwitchingPointsKeeps) // < 28 on, > 30 off
+{
+    createPlug(TEST_MAC);
+    Controller::setPocTemperature(28.0f, true);
+    Controller::update(T);
+    withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_FALSE(relay.getDesiredOn()); });
+    withRelay(0, [](ApDeviceRelayBase &relay) { relay.setDesiredOn(true); });
+    Controller::setPocTemperature(30.0f, true);
+    Controller::update(T + 1000);
+    withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_TRUE(relay.getDesiredOn()); });
+}
+
+TEST_F(ControllerTest, PocInvalidTemperatureDecidesNothing) // failsafe runs out
+{
+    createPlug(TEST_MAC);
+    Controller::setPocTemperature(25.0f, false);
+    Controller::update(T);
+    withRelay(0, [](ApDeviceRelayBase &relay) {
+        EXPECT_FALSE(relay.getDesiredOn());
+        EXPECT_EQ(relay.getLastDecision(), 0u);
+    });
+}
+
+TEST_F(ControllerTest, PocOnlyTouchesDeviceZero)
+{
+    createPlug("8cbfeaa03301");
+    createPlug("8cbfeaa03302");
+    Controller::setPocTemperature(25.0f, true);
+    Controller::update(T);
+    withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_EQ(relay.getLastDecision(), T); });
+    withRelay(1, [](ApDeviceRelayBase &relay) { EXPECT_EQ(relay.getLastDecision(), 0u); });
 }

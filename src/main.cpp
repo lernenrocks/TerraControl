@@ -31,6 +31,7 @@ namespace
 {
     constexpr unsigned long STATUS_LOG_MS = 10000;
     constexpr size_t STATUS_LINE_LEN = 512; // one line per device, a power strip needs the room
+    constexpr uint8_t POC_SENSOR_ID = 2;    // PROOF OF CONCEPT: DHT22 #1 (GPIO 25) temperature (SensorManager id)
 
     // appends formatted text to a fixed buffer, never writes past its end (truncates instead)
     void appendf(char *buffer, size_t len, const char *format, ...)
@@ -229,7 +230,12 @@ void loop()
     if (now - lastTick >= Controller::TICK_MS)
     {
         lastTick = now;
-        runTestSequence(now); // TEST ONLY - sets the mode, the controller turns it into desiredOn
+        // runTestSequence(now); // TEST ONLY - disabled for the DHT22 proof of concept: it would
+        //                         // override AUTO with FORCED_* for the first 170 s
+        // PROOF OF CONCEPT: DHT22 #1 temperature for the hardcoded rule in the controller
+        float temperature = 0.0f;
+        const bool temperatureValid = SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now);
+        Controller::setPocTemperature(temperature, temperatureValid);
         Controller::update(now);
     }
 
@@ -238,6 +244,14 @@ void loop()
     {
         lastStatus = now;
         logStatus(now);
+        // PROOF OF CONCEPT: the temperature the rule decides on (cached by the sensor class, no new measurement)
+        float temperature = 0.0f;
+        char msg[48] = {};
+        if (SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now))
+            snprintf(msg, sizeof(msg), "DHT22 #1 %.1f °C", temperature);
+        else
+            snprintf(msg, sizeof(msg), "DHT22 #1 invalid");
+        Logger::log(Logger::ErrorLevel::MESSAGE, msg);
     }
 
     vTaskDelay(pdMS_TO_TICKS(10)); // give the CPU back between rounds

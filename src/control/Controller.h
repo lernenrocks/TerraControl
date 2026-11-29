@@ -7,4 +7,9 @@ namespace Controller
     constexpr unsigned long TICK_MS = 1000;
 
     void update(unsigned long now);
+
+    // PROOF OF CONCEPT (hardware test): temperature of the DHT22 for the hardcoded rule in the
+    // AUTO case, handed in by loop() before update() - keeps the controller free of the
+    // SensorManager (native tests). Replaced by real switching rules.
+    void setPocTemperature(float value, bool valid);
 }
