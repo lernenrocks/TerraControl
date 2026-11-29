@@ -130,7 +130,7 @@ void ApDeviceRelayBase::confirmRequest(unsigned long now)
 }
 void *ApDeviceRelayBase::getCapability(Capability c)
 {
-    if(c == Capability::Relay)
+    if(c == Capability::RELAY)
         return static_cast<ApDeviceRelayBase *>(this);
     return EntityBase::getCapability(c);
 }

@@ -26,6 +26,7 @@ class ApDeviceSensor final : public EntityBase
 public:
     ~ApDeviceSensor() = default;
 
+    static constexpr Capability CAPABILITY = Capability::MEASUREMENT;
     bool read(float &value, bool raw);
     bool reset();
     static ApDeviceSensor *onboard(const char *nvsNamespace, const uint8_t idx, EntityType type, JsonObjectConst data);
@@ -40,6 +41,8 @@ public:
     const char *getUnit() const;
     bool setUnit(const char *unit);
     
+protected:
+    void *getCapability(Capability c) override;
 
 private:
     ApDeviceSensor(const char *nvsNamespace, const uint8_t idx, EntityType type);

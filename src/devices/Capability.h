@@ -4,5 +4,6 @@
 
 enum class Capability : uint8_t
 {
-    Relay,
+    RELAY,
+    MEASUREMENT,
 };
