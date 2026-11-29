@@ -17,14 +17,14 @@ Because animals depend on it, the system is built around one principle: **when s
 
 ## Project Status
 
-> **🚧 In the middle of a redesign.** The `main` branch builds and runs, but **it does not switch any devices at the moment.**
+> **🚧 Redesign, core is running.** The `main` branch switches Shelly plugs over the ESP32's own access point. Configuration is still hardcoded (no web GUI yet).
 
 | | |
 |---|---|
-| **Works on `main`** | Firmware builds; local sensors (4× DHT22, soil moisture) are read and printed to the serial console; settings are stored in flash (NVS) |
-| **Built, not yet wired up** | Device layer for Shelly smart plugs: relays and their measurements (power, energy, temperature), onboarding template for the Shelly Plug S Gen3 |
-| **Being rebuilt next** | Network worker (talks to the plugs) and controller (makes the switching decisions) |
-| **Earlier stage of this codebase** | Switched three Shelly plugs over the ESP32's own access point, see [manual test log](docs/integrationstests.md) |
+| **Works on `main`** *(hardware-tested 2026-11-29 with three Shelly Plug S Gen3)* | Network worker polls the plugs (status, power, energy, temperature) and switches them; failsafe renewal keeps a relay on only while decisions keep coming, otherwise it drops by itself; plugs that disappear and come back are handled; controller with manual modes (`AUTO`, `FORCED_ON`, `FORCED_OFF`); local sensors (4× DHT22, soil moisture); settings in flash (NVS) |
+| **Proof of concept** | One hardcoded rule: a DHT22 switches a lamp (on below 28 °C, off above 30 °C) |
+| **Test scaffolding, removed later** | Plugs are onboarded from `wifi_config.h` (no onboarding wizard yet); a timed relay test sequence can be compiled in for new relay types |
+| **Next** | Configurable switching rules, REST API and web GUI |
 | **Original prototype** *(separate codebase)* | Has been running a terrarium rack for over a year, switching a wired relay box. Long-term operation exposed two failures that shaped this redesign: an unreliable SD card reader (replaced by NOR flash) and DHT22 sensors that report a plausible 0.0 °C after losing power (now detected as invalid) |
 | **Remote sensor node** *(prototype, [separate repo](https://github.com/lernenrocks/ESP32-C3_RemoteSensor))* | In use: an ESP32-C3 weighs the irrigation system's water tank (HX711 + load cell) and measures temperature and humidity (DHT22). Its web GUI runs on its own REST API — the same approach the MainUnit will use |
 
@@ -75,7 +75,7 @@ Sensors are wired to the MainUnit or, for spots further away, to an ESP32-C3 sen
 The interesting part of this project is less *what* it does and more *why* it is built this way. Some of these decisions are already in the code; the others are settled and are part of the network worker and controller rebuild. A selection:
 
 - **Own access point instead of the home network.** The plugs live in an isolated network that only the MainUnit controls. No cloud, no exposure to the home network, no dependency on the router.
-- **Devices are identified by MAC address, not IP.** IP addresses change. Before every request, the MainUnit looks up the device's current IP and checks the MAC in the response. A device that took over a recycled IP address cannot be switched by mistake.
+- **Devices are identified by MAC address, not IP.** IP addresses change. Right before every request, the MainUnit looks up the device's current IP by its MAC in the access point's client list — nothing is cached. Each plug also has its own generated password (Digest Auth), so a different device on the same address answers with 401 and is never switched by mistake.
 - **Desired vs. reported state instead of a command queue.** The controller only states what it *wants* ("heating on"). The network worker compares that with what the plug *reports* and sends a command only if they differ. There are no queued commands that could pile up or arrive late. This is the same idea as device shadows in AWS IoT or openHAB's split of command and state.
 - **No decision without a valid measurement.** A sensor that fails often still delivers a plausible-looking value. The prototype showed it: a DHT22 that loses its power supply keeps running parasitically over its data line, sends all-zero bytes with a valid checksum, and reports 0.0 °C — which would turn the heating on. Each sensor class checks its own failure patterns. When a value is invalid, the controller makes no decision and the failsafe takes over.
 - **Built to run for months.** Microcontrollers have little memory, and repeatedly allocating and freeing memory at runtime slowly fragments it until the device crashes — typically after weeks. TerraControl allocates memory only on rare user actions (adding a device); recurring code paths use fixed buffers only.
@@ -118,16 +118,16 @@ Includes name the module (`#include "devices/ApDevice.h"`), so every file shows 
 
 ## Roadmap
 
-- [x] Shelly Gen2/3 control with SHA-256 Digest Auth *(prototype — being rebuilt on the new device layer)*
+- [x] Shelly Gen2/3 control with SHA-256 Digest Auth *(rebuilt on the device layer, hardware-tested)*
 - [x] Soft-AP — plugs connect directly to the ESP32, isolated from the home network
 - [x] `SensorBase` — DHT22 temperature/humidity and soil moisture on a shared, NVS-backed abstraction
 - [x] Device/entity layer — `ApDevice`, relays, measurement entities, registry with lock, Shelly Plug S Gen3 template
 - [x] Persistent storage — NVS with RAM mirrors, custom partition table
-- [ ] **Network worker + controller** — desired/reported state reconciliation, failsafe renewal ← *next*
-- [ ] Native unit tests for the device layer (fake NVS, no hardware needed)
+- [x] Network worker + controller — desired/reported state reconciliation, failsafe renewal *(hardware-tested)*
+- [x] Native unit tests for the device layer, due logic and controller (fake NVS, no hardware needed)
 - [ ] Remote sensors — ESP32-C3 nodes outside the terrarium, polled on demand *(node firmware runs as a [prototype](https://github.com/lernenrocks/ESP32-C3_RemoteSensor); MainUnit side pending)*
 - [ ] RTC (DS3231) + local SNTP server — correct time without internet
-- [ ] Switching rules — threshold with hysteresis, timed runs
+- [ ] **Switching rules** — threshold with hysteresis, timed runs *(one hardcoded rule as proof of concept)* ← *next*
 - [ ] Web GUI + REST API
 - [ ] JSON config export/import
 - [ ] NOR flash logging
@@ -171,7 +171,7 @@ The MainUnit is headless: no display, no SD card. A web GUI — already proven o
 
 ## Getting Started
 
-> In its current state, TerraControl is a development build: it reads sensors and prints them to the serial console.
+> In its current state, TerraControl is a development build: it switches the plugs listed in `wifi_config.h` and logs device status and sensor values to the serial console.
 
 ### Prerequisites
 - [VS Code](https://code.visualstudio.com/) with the [PlatformIO](https://platformio.org/) extension
@@ -204,8 +204,8 @@ Installed automatically by PlatformIO:
 
 ## Testing
 
-- **Unit tests** run on the PC with GoogleTest, no hardware needed: `pio test -e native`. Coverage is still small (MAC address handling); tests for the device layer are next on the roadmap.
-- **Integration tests** are manual, with real Shelly plugs. The [current checklist](docs/integrationstests.md) documents the prototype; a new one follows with the network worker.
+- **Unit tests** run on the PC with GoogleTest, no hardware needed: `pio test -e native` (126 tests: device layer, switching logic incl. `millis()` overflow, controller, MAC/HTTP helpers). The real source files run unchanged against fakes for Arduino, FreeRTOS and the NVS.
+- **Integration tests** run manually on real Shelly plugs, see [checklist and results](docs/integrationstests.md). A timed relay test sequence can be compiled in with `-D HW_TEST_SEQUENCE` (see `platformio.ini`).
 
 ## How This Project Is Developed
 
