@@ -2,6 +2,7 @@
 
 #include "storage/NvsStorage.h"
 #include "devices/EntityType.h"
+#include "devices/Capability.h"
 #include <ArduinoJson.h>
 
 constexpr const uint8_t ENTITY_NAME_LEN = 32;
@@ -12,6 +13,7 @@ constexpr const char CONFIG_KEY_ENTITY_TYPE[] = "type";
 static_assert(sizeof(CONFIG_KEY_ENTITY_TYPE) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
 
 struct ApDeviceRequest;
+
 
 // NVS layout: an entity has no namespace of its own - it lives in its device's namespace,
 // every key prefixed with its index ("e<idx>_<key>", e.g. "e0_name"). The number of
@@ -34,6 +36,9 @@ public:
 
     virtual bool getDueRequest(unsigned long now, ApDeviceRequest &request) const {return false;}
     virtual void confirmRequest(unsigned long now){}
+    template <class T>
+    T *as() {return static_cast<T *>(getCapability(T::CAPABILITY));}
+
 
 protected:
     EntityBase(const char *deviceNamespace, uint8_t idx, EntityType type);
@@ -42,6 +47,7 @@ protected:
     const char *nvsNamespace() const;
     // Builds this entity's prefixed key ("e<idx>_<key>")
     void nvsKey(const char *key, char *buffer, size_t len) const;
+    virtual void *getCapability(Capability) {return nullptr;}
 
 private:
     static void buildKey(uint8_t idx, const char *key, char *buffer, size_t len);

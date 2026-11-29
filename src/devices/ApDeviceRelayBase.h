@@ -41,6 +41,8 @@ public:
 
     virtual bool buildSwitchRequest(bool on, char *buffer, size_t len) const = 0;
 
+    static constexpr Capability CAPABILITY = Capability::Relay;
+    
     bool getActualOn() const;
     bool getDesiredOn() const;
     void setDesiredOn(bool on);
@@ -67,7 +69,7 @@ protected:
     bool load() override;
     bool write(JsonObjectConst data) override;
     std::atomic<bool> _actualOn{false}; // set by the concrete class's applyResponse()
-
+    void *getCapability(Capability c) override;
 private:
     void loadFailsafe();
     void loadMode();
