@@ -4,7 +4,8 @@
 
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
-#include "system/SecureUtils.h"
+#include "system/Logger.h"
+#include "common/SecureUtils.h"
 
 // buffer sizes
 #define SHA256_HEX_LEN 64
@@ -102,7 +103,7 @@ namespace DigestAuth
         int firstCode = HttpClient::sendGet(ip, uri, wifiClient);
         if (firstCode == -1)
         {
-            Serial.printf("[%lus][ERROR] DigestAuth: Verbindung fehlgeschlagen\n", millis() / 1000);
+            Logger::log(Logger::ErrorLevel::ERROR, "DigestAuth: connection failed");
             return -1;
         }
 
@@ -128,7 +129,7 @@ namespace DigestAuth
             {
                 if (!extractValue(lineBuffer, "realm", realm, sizeof(realm)) || !extractValue(lineBuffer, "nonce", nonce, sizeof(nonce)))
                 {
-                    Serial.println("realm oder nonce konnte nicht gefunden werden");
+                    Logger::log(Logger::ErrorLevel::ERROR, "DigestAuth: no realm or nonce in WWW-Authenticate header");
                     wifiClient.stop();
                     return -1;
                 }
@@ -136,7 +137,9 @@ namespace DigestAuth
         }
         if (realm[0] == '\0' || nonce[0] == '\0')
         {
-            Serial.printf("[%lus][ERROR] DigestAuth: realm/nonce nicht erhalten (HTTP %d)\n", millis() / 1000, firstCode);
+            char msg[64] = {};
+            snprintf(msg, sizeof(msg), "DigestAuth: no realm/nonce received (HTTP %d)", firstCode);
+            Logger::log(Logger::ErrorLevel::ERROR, msg);
             wifiClient.stop();
             return -1;
         }

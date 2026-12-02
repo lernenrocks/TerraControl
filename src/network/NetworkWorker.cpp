@@ -6,7 +6,7 @@
 #include "devices/ApDeviceRegistry.h"
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
-#include "system/SecureUtils.h"
+#include "common/SecureUtils.h"
 #include <WiFiClient.h>
 
 namespace
@@ -107,9 +107,11 @@ namespace
         if (ok && !reported)
         {
             reported = true;
-            Serial.printf("[NetworkWorker] json %u of %u bytes, stack left %u bytes\n",
-                          (unsigned)doc.memoryUsage(), (unsigned)doc.capacity(),
-                          (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+            char msg[80] = {};
+            snprintf(msg, sizeof(msg), "NetworkWorker: json %u of %u bytes, stack left %u bytes",
+                     (unsigned)doc.memoryUsage(), (unsigned)doc.capacity(),
+                     (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+            Logger::log(Logger::ErrorLevel::MESSAGE, msg);
         }
     }
 

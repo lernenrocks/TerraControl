@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "storage/NvsStorage.h"
-#include "sensors/SensorConfigKeys.h"
+#include "common/SensorConfigKeys.h"
 #include <atomic>
 
 // Specific to SensorBase's own id/type tracking - not shared with RelaySensorBase,

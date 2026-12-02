@@ -205,35 +205,4 @@ namespace SensorManager
             return;
         s->reset();
     }
-
-    void printSensorsToSerial(unsigned long now)
-    {
-        for (SensorBase *s : sensors)
-        {
-            const char *name = s->getName();
-
-            float value;
-            if (s->read(value, false, now))
-            {
-                const char *unit = s->getUnit();
-                Serial.printf("[%d] %s (%s): %.2f %s\n", s->getSensorId(), name, s->getType(), value, unit);
-            }
-            else
-            {
-                Serial.printf("[%d] %s (%s): invalid\n", s->getSensorId(), name, s->getType());
-            }
-        }
-    }
-
-    void printSensorConfigsToSerial()
-    {
-        for (SensorBase *s : sensors)
-        {
-            char buffer[256];
-            if (getSensorConfigJson(buffer, sizeof(buffer), s->getSensorId()))
-            {
-                Serial.println(buffer);
-            }
-        }
-    }
 }

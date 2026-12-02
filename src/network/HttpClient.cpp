@@ -7,18 +7,6 @@
 namespace
 {
     /**
-     * @brief Skips the complete HTTP header in the stream.
-     *        Reads lines until an empty line (CRLF) appears.
-     * @param client Open WiFiClient stream.
-     */
-    void skipHeader(WiFiClient &client)
-    {
-        char line[HTTP_HEADER_LINE_MAX];
-        while (HttpClient::readLine(client, line, sizeof(line)) > 0)
-        {
-        }
-    }
-        /**
      * @brief Extracts the HTTP status code from the first response line.
      *
      * Expected format: "HTTP/1.1 200 OK"
@@ -95,7 +83,6 @@ namespace HttpClient
                 buffer[len++] = c;
         }
         buffer[len] = '\0';
-        //Serial.println(buffer);
         return len;
     }
 

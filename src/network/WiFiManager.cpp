@@ -7,8 +7,8 @@
 #include "network/HttpClient.h"
 #include "system/System.h"
 #include "system/Logger.h"
-#include "system/SecureUtils.h"
-#include "network/NetworkUtils.h"
+#include "common/SecureUtils.h"
+#include "common/NetworkUtils.h"
 #include "esp_wifi.h"
 #include "esp_netif_sta_list.h"
 constexpr unsigned long WIFI_RETRY_INTERVAL = 30000; /**< @brief 30 second try to connect to STA */
@@ -19,7 +19,7 @@ namespace WiFiManager
 {
     bool initWiFi()
     {
-        Serial.println("Initialisiere WiFi Modul");
+        Logger::log(Logger::ErrorLevel::MESSAGE, "initialising WiFi");
         WiFi.disconnect(true);
         delay(1000);
         char deviceName[SYSTEM_DEVICE_NAME_LEN] = {};

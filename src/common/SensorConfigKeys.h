@@ -1,7 +1,7 @@
 #pragma once
 
-// Shared between SensorBase (local, wired sensors) and RelaySensorBase (AP-bound remote
-// sensors) - pure data, no shared behavior/base class. Safe to reuse the same key strings
+// Shared between SensorBase (local, wired sensors) and ApDeviceSensor (measurements of
+// AP-bound devices) - pure data, no shared behavior/base class. Safe to reuse the same key strings
 // across both: each prefixes them with its own id/index ("s<id>_" / "e<idx>_"), so there is
 // no collision risk.
 
