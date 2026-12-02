@@ -19,7 +19,7 @@ namespace WiFiManager
 {
     bool initWiFi()
     {
-        Serial.println("Initialisiere WiFi Modul");
+        Logger::log(Logger::ErrorLevel::MESSAGE, "initialising WiFi");
         WiFi.disconnect(true);
         delay(1000);
         char deviceName[SYSTEM_DEVICE_NAME_LEN] = {};

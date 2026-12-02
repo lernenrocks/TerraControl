@@ -17,7 +17,5 @@ namespace SensorManager
     bool getSensorConfigJson(char *buffer, size_t len, uint8_t sensorId);
     bool calibrateSensorConfig(JsonObjectConst data, uint8_t sensorId);
     void resetSensor(uint8_t sensorId);
-    void printSensorsToSerial(unsigned long now);
-    void printSensorConfigsToSerial();
 
 }

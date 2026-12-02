@@ -75,7 +75,7 @@ Kein Merge mit dem Prototyp (`esp32/terrasteuerung`) — Neuentwicklung.
 - **Abhängigkeiten (Stand Umbau)**: `network → devices`, `devices → storage/system`, `sensors → storage/system`. Abweichungen, die beim Umbau sichtbar wurden (noch nicht bereinigt): `devices → network` nur über `NetworkUtils` (reine MAC/IP-Umrechnung, ohne Netzwerk — Kandidat für einen eigenen Ort), `devices → sensors` über `SensorConfigKeys.h`, `system ↔ storage` gegenseitig (`System` nutzt `NvsStorage`, `NvsStorage` loggt über `Logger`)
 
 ### Module
-- **`HttpClient`**: generischer HTTP-Client — `get()` für authentifizierte und nicht-authentifizierte GET-Requests; konsumiert Response-Header intern; Stream liegt am Body bei Rückgabe; enthält `readLine` und `skipHeader`
+- **`HttpClient`**: generischer HTTP-Client — `get()` für authentifizierte und nicht-authentifizierte GET-Requests; konsumiert Response-Header intern; Stream liegt am Body bei Rückgabe; enthält `readLine`
 - **`DigestAuth`**: SHA-256 Digest Auth — baut auf `HttpClient` auf; erster Request und WWW-Authenticate-Parsing selbst; zweiter Request über `HttpClient::get()` mit Authorization-Header; keine Shelly-Logik, keine MAC-Logik
 - **`NetworkUtils`**: Konvertierungen für MAC und IP — `normalizeMac`, `macBytesToChar`, `macCharToBytes`, `ipToChar`; kein HTTP-Bezug; löst `HttpUtils` ab
 - **`WiFiManager`**: reine Konnektivität — `initWiFi`, `syncStaConnection`, `getRssi`, `getLocalIp`, `resolveIp`; Schalt-/Status-Funktionen sind seit 2026-09-13 entfernt. Requests an Geräte laufen über `HttpClient`/`DigestAuth` und werden ausschließlich aus dem NetworkWorker aufgerufen
