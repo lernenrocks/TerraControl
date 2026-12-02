@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "storage/NvsStorage.h"
-#include "sensors/SensorConfigKeys.h"
+#include "common/SensorConfigKeys.h"
 #include "devices/EntityType.h"
 #include "devices/EntityBase.h"
 

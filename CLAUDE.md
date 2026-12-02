@@ -67,12 +67,12 @@ Kein Merge mit dem Prototyp (`esp32/terrasteuerung`) — Neuentwicklung.
 ## Architektur
 
 ### Ordnerstruktur (2026-11-28)
-- Ein Ordner pro Modul unter `src/`, Header direkt neben der `.cpp`: `devices/` (Device/Entity-Schicht am Soft-AP), `sensors/` (lokale Sensoren), `network/` (NetworkWorker, WiFiManager, HttpClient, DigestAuth, NetworkUtils), `storage/` (NvsStorage), `system/` (System, Logger, SecureUtils). Kommende Module bekommen eigene Ordner: `control/` (Controller), später `api/` (ApiWorker), `logging/` (NOR-Flash)
+- Ein Ordner pro Modul unter `src/`, Header direkt neben der `.cpp`: `devices/` (Device/Entity-Schicht am Soft-AP), `sensors/` (lokale Sensoren), `network/` (NetworkWorker, WiFiManager, HttpClient, DigestAuth), `control/` (Controller), `storage/` (NvsStorage), `system/` (System, Logger), `common/` (Bausteine ohne Abhängigkeit zu anderen Modulen: NetworkUtils, SecureUtils, SensorConfigKeys; 2026-12-02). Kommende Module bekommen eigene Ordner: später `api/` (ApiWorker). Ort des NOR-Flash-Moduls offen (eventuell `storage/`), der `Logger` bleibt deshalb vorerst in `system/`
 - `include/` nur noch für lokale Konfiguration (`wifi_config.h` gitignored, `wifi_config.h.example`, `InitalCredentials.h`)
 - Includes nennen das Modul: `#include "devices/ApDevice.h"` (`-I src` in beiden Umgebungen der `platformio.ini`) — auch innerhalb desselben Moduls, damit die Abhängigkeiten am Dateikopf sichtbar sind
 - Neue `.cpp`, die nativ getestet werden, im `build_src_filter` von `[env:native]` mit Modulpfad eintragen (`+<devices/ApDevice.cpp>`)
 - Verworfen: PlatformIO-`lib/` mit einer lokalen Bibliothek pro Modul — PlatformIO würde dann auch Arduino-abhängige Module für den nativen Build übersetzen, `build_src_filter` greift für `lib/` nicht
-- **Abhängigkeiten (Stand Umbau)**: `network → devices`, `devices → storage/system`, `sensors → storage/system`. Abweichungen, die beim Umbau sichtbar wurden (noch nicht bereinigt): `devices → network` nur über `NetworkUtils` (reine MAC/IP-Umrechnung, ohne Netzwerk — Kandidat für einen eigenen Ort), `devices → sensors` über `SensorConfigKeys.h`, `system ↔ storage` gegenseitig (`System` nutzt `NvsStorage`, `NvsStorage` loggt über `Logger`)
+- **Abhängigkeiten (Stand 2026-12-02)**: `network`/`control → devices`, `devices`/`sensors`/`network → system` (`Logger`) und `→ common`, `devices`/`sensors → storage`. Verblieben: `system ↔ storage` gegenseitig (`System` nutzt `NvsStorage`, `NvsStorage` loggt über `Logger`) — bewusst so gelassen, bis der Ort des NOR-Flash-Moduls feststeht
 
 ### Module
 - **`HttpClient`**: generischer HTTP-Client — `get()` für authentifizierte und nicht-authentifizierte GET-Requests; konsumiert Response-Header intern; Stream liegt am Body bei Rückgabe; enthält `readLine`

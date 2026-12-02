@@ -6,7 +6,7 @@
 #include "devices/ApDeviceRegistry.h"
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
-#include "system/SecureUtils.h"
+#include "common/SecureUtils.h"
 #include <WiFiClient.h>
 
 namespace

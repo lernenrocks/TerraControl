@@ -1,6 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
-#include "network/NetworkUtils.h"
+#include "common/NetworkUtils.h"
 #include <cstdio>
 namespace NetworkUtils
 {

@@ -20,7 +20,7 @@
 #include "devices/ApDeviceTemplates.h"
 #include "devices/ApDeviceRelayBase.h"
 #include "devices/ApDeviceSensor.h"
-#include "network/NetworkUtils.h"
+#include "common/NetworkUtils.h"
 #include "network/WiFiManager.h"
 #include "network/NetworkWorker.h"
 #include "control/Controller.h"

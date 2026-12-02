@@ -1,6 +1,6 @@
 #include "devices/ApDevice.h"
 #include "devices/ApDeviceSensor.h"
-#include "system/SecureUtils.h"
+#include "common/SecureUtils.h"
 #include "storage/NvsStorage.h"
 #include <Arduino.h>
 #include "system/Logger.h"

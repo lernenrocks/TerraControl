@@ -3,7 +3,7 @@
 #include <Arduino.h>
 #include <atomic>
 #include "storage/NvsStorage.h"
-#include "network/NetworkUtils.h"
+#include "common/NetworkUtils.h"
 #include <vector>
 #include "devices/EntityBase.h"
 #include "devices/DeviceType.h"

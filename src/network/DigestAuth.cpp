@@ -5,7 +5,7 @@
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
 #include "system/Logger.h"
-#include "system/SecureUtils.h"
+#include "common/SecureUtils.h"
 
 // buffer sizes
 #define SHA256_HEX_LEN 64

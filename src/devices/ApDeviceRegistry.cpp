@@ -1,7 +1,7 @@
 #include "devices/ApDeviceRegistry.h"
 #include "devices/ApDevice.h"
 #include "system/Logger.h"
-#include "network/NetworkUtils.h"
+#include "common/NetworkUtils.h"
 
 namespace
 {
