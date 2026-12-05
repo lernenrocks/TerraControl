@@ -1,5 +1,5 @@
 #include "sensors/SoilMoisture.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 
 namespace
 {

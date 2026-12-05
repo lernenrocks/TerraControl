@@ -1,7 +1,7 @@
 #include "devices/ApDeviceSensor.h"
 #include <new>
 #include "storage/NvsStorage.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 
 bool ApDeviceSensor::read(float &value, bool raw)
 {

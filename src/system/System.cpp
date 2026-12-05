@@ -1,7 +1,7 @@
 #include "system/System.h"
 #include <Arduino.h>
 #include "storage/NvsStorage.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include "InitalCredentials.h"
 
 constexpr const uint8_t VERSION_LEN = 16;

@@ -1,6 +1,6 @@
 #include "network/NetworkWorker.h"
 #include "network/WiFiManager.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include <Arduino.h>
 #include "devices/ApDevice.h"
 #include "devices/ApDeviceRegistry.h"

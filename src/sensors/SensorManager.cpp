@@ -2,7 +2,7 @@
 #include "sensors/DHT22Temperature.h"
 #include "sensors/DHT22Humidity.h"
 #include "sensors/SoilMoisture.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include <vector>
 
 constexpr const uint8_t MAX_DHT_22 = 4;

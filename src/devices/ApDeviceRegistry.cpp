@@ -1,6 +1,6 @@
 #include "devices/ApDeviceRegistry.h"
 #include "devices/ApDevice.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include "common/NetworkUtils.h"
 
 namespace

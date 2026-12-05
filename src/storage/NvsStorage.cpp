@@ -1,7 +1,7 @@
 #include "storage/NvsStorage.h"
 #include <Preferences.h>
 #include "nvs_flash.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 
 namespace
 {
