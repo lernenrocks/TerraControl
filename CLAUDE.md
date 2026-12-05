@@ -67,12 +67,13 @@ Kein Merge mit dem Prototyp (`esp32/terrasteuerung`) — Neuentwicklung.
 ## Architektur
 
 ### Ordnerstruktur (2026-11-28)
-- Ein Ordner pro Modul unter `src/`, Header direkt neben der `.cpp`: `devices/` (Device/Entity-Schicht am Soft-AP), `sensors/` (lokale Sensoren), `network/` (NetworkWorker, WiFiManager, HttpClient, DigestAuth), `control/` (Controller), `storage/` (NvsStorage), `system/` (System, Logger), `common/` (Bausteine ohne Abhängigkeit zu anderen Modulen: NetworkUtils, SecureUtils, SensorConfigKeys; 2026-12-02). Kommende Module bekommen eigene Ordner: später `api/` (ApiWorker). Ort des NOR-Flash-Moduls offen (eventuell `storage/`), der `Logger` bleibt deshalb vorerst in `system/`
+- Ein Ordner pro Modul unter `src/`, Header direkt neben der `.cpp`: `devices/` (Device/Entity-Schicht am Soft-AP), `sensors/` (lokale Sensoren), `network/` (NetworkWorker, WiFiManager, HttpClient, DigestAuth), `control/` (Controller), `storage/` (NvsStorage), `system/` (System, Clock), `common/` (Bausteine ohne Abhängigkeit zu anderen Modulen: NetworkUtils, SecureUtils, SensorConfigKeys, Logger; 2026-12-02, Logger seit 2026-12-05). Kommende Module bekommen eigene Ordner: später `api/` (ApiWorker). Das NOR-Flash-Modul kommt nach `storage/` (2026-12-05)
 - `include/` nur noch für lokale Konfiguration (`wifi_config.h` gitignored, `wifi_config.h.example`, `InitalCredentials.h`)
 - Includes nennen das Modul: `#include "devices/ApDevice.h"` (`-I src` in beiden Umgebungen der `platformio.ini`) — auch innerhalb desselben Moduls, damit die Abhängigkeiten am Dateikopf sichtbar sind
 - Neue `.cpp`, die nativ getestet werden, im `build_src_filter` von `[env:native]` mit Modulpfad eintragen (`+<devices/ApDevice.cpp>`)
 - Verworfen: PlatformIO-`lib/` mit einer lokalen Bibliothek pro Modul — PlatformIO würde dann auch Arduino-abhängige Module für den nativen Build übersetzen, `build_src_filter` greift für `lib/` nicht
-- **Abhängigkeiten (Stand 2026-12-02)**: `network`/`control → devices`, `devices`/`sensors`/`network → system` (`Logger`) und `→ common`, `devices`/`sensors → storage`. Verblieben: `system ↔ storage` gegenseitig (`System` nutzt `NvsStorage`, `NvsStorage` loggt über `Logger`) — bewusst so gelassen, bis der Ort des NOR-Flash-Moduls feststeht
+- **Abhängigkeiten (Stand 2026-12-05)**: `network`/`control → devices`, `network → system` (`System`), `devices`/`sensors → storage`, alle `→ common` (`Logger` u.a.), `system → storage`. Keine gegenseitige Abhängigkeit mehr — der frühere Kreis `system ↔ storage` ist mit dem Umzug des `Logger` nach `common/` aufgelöst
+- **Logger ohne Abhängigkeiten (2026-12-05)**: Zeitstempel holt der `Logger` aus der Systemzeit (`time()`), nicht von `Clock`. Das NOR-Modul ruft er nicht selbst auf — `main.cpp` meldet beim Boot eine Ausgabefunktion an (z.B. `Logger::setOutput(...)`, Abhängigkeitsumkehr wie `esp_log_set_vprintf()` der ESP-IDF). So bleibt `common` frei von Abhängigkeiten
 
 ### Module
 - **`HttpClient`**: generischer HTTP-Client — `get()` für authentifizierte und nicht-authentifizierte GET-Requests; konsumiert Response-Header intern; Stream liegt am Body bei Rückgabe; enthält `readLine`
@@ -346,9 +347,11 @@ Sensoren werden in individuellen 3D-gedruckten Gehäusen verbaut, die sich optis
 - Generisch — kennt keinen Sensortyp, nur einen `float`-Wert
 - Pro Schaltentscheidung ein Messwert, ein Relay
 - Parameter pro Regel: `sensorId`, `threshold`, `hysteresis`, `activeAbove` (bool)
-- `threshold` ist immer der sicherheitskritische Schaltpunkt — `hysteresis` verschiebt nur die unkritische Gegenseite
-- `activeAbove = true`: Relay ON wenn `value > threshold`, OFF wenn `value < threshold - hysteresis`
-- `activeAbove = false`: Relay ON wenn `value < threshold`, OFF wenn `value > threshold + hysteresis`
+- `threshold` ist immer die obere Grenze, die Hysterese liegt immer darunter: untere Grenze = `threshold - hysteresis` (2026-12-02, ersetzt „threshold = sicherheitskritischer Schaltpunkt“). Dazwischen bleibt der bisherige Zustand
+- `activeAbove = true` (Lüfter): Relay ON wenn `value >= threshold`, OFF wenn `value < threshold - hysteresis`
+- `activeAbove = false` (Heizung, Beregnung): Relay ON wenn `value < threshold - hysteresis`, OFF wenn `value >= threshold`
+- Der Proof of Concept im Controller nutzt noch die alte Formel (an < 28, aus > 30), wird durch die Schaltregeln ersetzt
+- Diese Begriffe bleiben im Code — die GUI fragt Einschalt- und Ausschaltpunkt ab (siehe Review-Liste, Sammlung REST-API / GUI)
 - **Sicherheitsregel: Schaltlogik entscheidet nur mit gültigem, frischem Messwert — kein Schalten bei ungültigem Sensorwert.** Hintergrund: Ein ausgefallener Bodenfeuchtesensor darf nicht dauerhaft die Beregnungsanlage aktivieren.
 - **Zeitgesteuerte Läufe** (z.B. Beregnung 1 min): ebenfalls eine Regel — der Controller hält `desiredOn` für die Laufzeit, kein Sonderpfad (siehe „Schaltmodell B“)
 - **Verhalten bei ungültigem Sensorwert (präzisiert 2026-10-18, umgesetzt über `lastDecision` in Schaltmodell B, auf Hardware bestätigt 2026-11-29)**: kein sofortiges Abschalten, aber auch kein Weiterhalten — der Controller entscheidet nicht (schreibt kein `lastDecision`), der Worker **verlängert den Failsafe dadurch nicht mehr**. Ein kurzer „Schluckauf" wird so vom laufenden Failsafe überbrückt: kommen innerhalb dieser Zeit wieder gültige Werte, läuft die Regel normal weiter. Bleibt der Sensor ungültig, fällt das Relais über den Failsafe (`toggle_after`) von selbst ab, und der User bekommt eine Mitteilung (Monitoring/Notification). Ersetzt die frühere Formulierung „Relay bleibt im letzten validen Zustand, bis `online` wieder `true`" — die hätte bei laufender Heizung und ausgefallenem Sensor den Failsafe endlos verlängert
@@ -388,6 +391,16 @@ Sensoren werden in individuellen 3D-gedruckten Gehäusen verbaut, die sich optis
 ### Datenbank
 - InfluxDB für Zeitreihendaten, CouchDB/SQLite+REST für Konfiguration
 - Logging dann als InfluxDB Line Protocol statt JSON
+
+### Winterruhe einleiten (Idee 2026-12-02)
+- Der User gibt einen Zielring (zweite Ringliste mit Schaltzeiten) und eine Dauer in Tagen an; die Schaltzeiten wandern täglich ein Stück vom Start- zum Zielring. Der Startring bleibt für die Rückkehr gespeichert (gleicher Ablauf mit vertauschten Ringen)
+- Stand jeweils direkt berechnen, nicht nach jedem Durchlauf fortschreiben: `heute = Start + (Ziel − Start) × vergangene Tage / Dauer`. Gespeichert werden nur Startring, Zielring, Startdatum und Dauer — keine aufsummierten Rundungsfehler, kein tägliches NVS-Schreiben, Neustart und Stromausfall ohne Folgen
+- Zu klären: beide Ringe brauchen gleich viele, paarweise zugehörige Einträge; über Mitternacht zählt der kürzere Weg (23:50 → 0:10 = 20 Minuten vorwärts); braucht ein gültiges Datum
+- Setzt auf den täglichen Schaltregeln auf, ändert sie nicht. Bis dahin stellt der User Sommer-/Winterbetrieb von Hand um (orientiert sich auch an den Außentemperaturen)
+
+### Zeitabgleich mehrerer MainUnits (Idee 2026-12-05)
+- Mehrere MainUnits im AP+STA-Modus handeln untereinander aus, wer den NTP-Abgleich macht; die übrigen holen sich die Zeit bei dieser Einheit. Ist sie nicht erreichbar, verhandeln die übrigen neu
+- Anknüpfungspunkt: der lokale SNTP-Server der MainUnit (geplant für die Shellys, Schritt 4) — neu wäre nur das Aushandeln der Zeitquelle
 
 ### Fernzugriff
 - Empfohlen: WireGuard VPN auf Synology NAS
