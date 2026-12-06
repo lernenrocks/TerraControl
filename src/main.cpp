@@ -131,6 +131,41 @@ namespace
 #endif // HW_TEST_SEQUENCE
     // ---------- end TEST ONLY ----------
 
+    // TEST ONLY: local -> UTC conversion with the configured time zone (expected values for CET/CEST)
+    void testTimeConversion()
+    {
+        struct Case
+        {
+            Clock::Time local;
+            const char *expected;
+        };
+        const Case cases[] = {
+            {{2026, 1, 15, 8, 0, 0}, "07:00 UTC"},
+            {{2026, 7, 15, 8, 0, 0}, "06:00 UTC"},
+            {{2026, 3, 29, 2, 30, 0}, "01:30 UTC (gap)"},
+            {{2026, 10, 25, 2, 30, 0}, "01:30 UTC (doubled hour)"},
+            {{2026, 2, 31, 8, 0, 0}, "rejected"},
+            {{2026, 1, 15, 25, 0, 0}, "rejected"},
+        };
+        for (const Case &c : cases)
+        {
+            time_t utc = 0;
+            char msg[96] = {};
+            if (Clock::localToUtc(c.local, utc))
+            {
+                tm t = {};
+                gmtime_r(&utc, &t);
+                snprintf(msg, sizeof(msg), "TEST %04u-%02u-%02u %02u:%02u local -> %02d:%02d UTC, expected %s",
+                         c.local.year, c.local.month, c.local.day, c.local.hour, c.local.minute,
+                         t.tm_hour, t.tm_min, c.expected);
+            }
+            else
+                snprintf(msg, sizeof(msg), "TEST %04u-%02u-%02u %02u:%02u local -> rejected, expected %s",
+                         c.local.year, c.local.month, c.local.day, c.local.hour, c.local.minute, c.expected);
+            Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+        }
+    }
+
     // Controller tick every TICK_MS: PoC temperature, decision.
     void runController(unsigned long now)
     {
@@ -226,9 +261,16 @@ void setup()
     Logger::log(Logger::ErrorLevel::MESSAGE, msg);
 
     NvsStorage::init();
-    Clock::init();
     if (!System::init(APP_VERSION))
         Logger::log(Logger::ErrorLevel::ERROR, "System settings could not be initialised");
+    {
+        // System first: the time zone comes from its settings (Clock copies it)
+        char timeZone[SYSTEM_TIME_ZONE_LEN] = {};
+        if (!System::getTimeZone(timeZone, sizeof(timeZone)))
+            Logger::log(Logger::ErrorLevel::WARN, "time zone not readable, using UTC");
+        Clock::init(timeZone);
+    }
+    testTimeConversion(); // TEST ONLY: conversion local -> UTC, comment out after the hardware test
     // one-time: STA credentials into the NVS - comment out after the first run (and the include)
   //  if (!System::setStaSsid(WIFI_SSID) || !System::setStaPassword(WIFI_PW) || !System::setStaMode(true))
   //      Logger::log(Logger::ErrorLevel::WARN, "STA credentials could not be stored");
@@ -246,14 +288,21 @@ void setup()
         Logger::log(Logger::ErrorLevel::ERROR, "Soft-AP could not be started");
     if (!NetworkWorker::start())
         Logger::log(Logger::ErrorLevel::ERROR, "NetworkWorker could not be started");
-    //Clock::startNtp();
+    if (System::isStaMode() && System::isNtpEnabled())
+    {
+        char server[SYSTEM_NTP_SERVER_LEN] = {};
+        if (System::getNtpServer(server, sizeof(server)))
+            Clock::startNtp(server); // Clock copies the name, the buffer may go away
+        else
+            Logger::log(Logger::ErrorLevel::WARN, "NTP server not readable, NTP not started");
+    }
     Logger::log(Logger::ErrorLevel::MESSAGE, "setup done");
 }
 
 void loop()
 {
     const unsigned long now = millis();
-    Clock::update();
+    Clock::update(now);
 #ifdef HW_TEST_SEQUENCE
     runTestSequence(now); // TEST ONLY: sets the mode, the controller turns it into desiredOn
 #endif
