@@ -2,28 +2,28 @@
  * TerraControl MainUnit
  *
  * Boot order: NVS -> System -> local sensors -> device registry -> WiFi (Soft-AP) -> NetworkWorker.
- * loop() runs the controller once per second and logs a status line per device every 10 s.
+ * loop(): clock update and controller (once per second) always run; the console output (status
+ * log every 10 s) sits in its own functions, commented out separately for tests.
  *
- * Everything inside "TEST ONLY" blocks belongs to the hardware test of step 8 and is removed
- * once the first switching rule exists (see docs/plan-schritt-8.md, "Testsequenz").
+ * "TEST ONLY": the hardware test sequence (-D HW_TEST_SEQUENCE, mandatory for every new relay
+ * type). "PROOF OF CONCEPT": the hardcoded DHT22 rule, replaced by the switching rules.
+ * Devices and AP credentials come from the NVS (onboarded before; wizard follows later).
  */
 
 #include <Arduino.h>
-#include <ArduinoJson.h>
 #include <cstdarg>
-#include "wifi_config.h"
 #include "storage/NvsStorage.h"
 #include "system/System.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include "sensors/SensorManager.h"
 #include "devices/ApDeviceRegistry.h"
-#include "devices/ApDeviceTemplates.h"
 #include "devices/ApDeviceRelayBase.h"
 #include "devices/ApDeviceSensor.h"
-#include "common/NetworkUtils.h"
 #include "network/WiFiManager.h"
 #include "network/NetworkWorker.h"
 #include "control/Controller.h"
+#include "system/Clock.h"
+//#include "wifi_config.h" // gitignored: WIFI_SSID, WIFI_PW - only for the one-time STA lines in setup()
 
 #define APP_VERSION "0.1"
 
@@ -45,42 +45,8 @@ namespace
         va_end(args);
     }
 
-    // ---------- TEST ONLY: onboarding without the wizard ----------
-    const char *const TEST_SHELLY_MACS[] = {TERRA_CONTOL_000_MAC_STR, TERRA_CONTOL_001_MAC_STR, TERRA_CONTOL_002_MAC_STR};
-
-    // Onboards each test Shelly from the Plug S template - only if no device with its MAC exists.
-    // create() would otherwise treat it as a duplicate, delete it and onboard it again on every
-    // boot, losing mode and failsafe each time.
-    void onboardTestShellies()
-    {
-        for (const char *mac : TEST_SHELLY_MACS)
-        {
-            uint8_t macBytes[MAC_LEN] = {};
-            if (!NetworkUtils::macCharToBytes(macBytes, mac))
-            {
-                Logger::log(Logger::ErrorLevel::ERROR, "test onboarding: invalid MAC in wifi_config.h");
-                continue;
-            }
-            ApDeviceRegistry::Lock lock; // create() requires a held lock
-            if (ApDeviceRegistry::find(lock, macBytes) != nullptr)
-                continue; // already onboarded
-            StaticJsonDocument<2048> doc;
-            if (deserializeJson(doc, ApDeviceTemplates::Shelly::PLUG_S_GEN3))
-            {
-                Logger::log(Logger::ErrorLevel::ERROR, "test onboarding: template not readable");
-                return;
-            }
-            doc["mac"] = mac;
-            doc["username"] = RELAY_USER;
-            doc["password"] = TERRA_CONTROL_PW;
-            char msg[64] = {};
-            const bool created = ApDeviceRegistry::create(doc.as<JsonObjectConst>());
-            snprintf(msg, sizeof(msg), "test onboarding %s: %s", mac, created ? "ok" : "failed");
-            Logger::log(created ? Logger::ErrorLevel::MESSAGE : Logger::ErrorLevel::ERROR, msg);
-        }
-    }
-
-    // ---------- TEST ONLY: relay of device 0 (test sequence and DHT22 proof of concept) ----------
+    // ---------- TEST ONLY: hardware test sequence for the relay of device 0 ----------
+#ifdef HW_TEST_SEQUENCE
     constexpr uint8_t TEST_DEVICE = 0;
     constexpr int TEST_FAILSAFE_SEC = 30; // minimum - toggle_after drops the relay quickly in the test
 
@@ -107,7 +73,6 @@ namespace
             Logger::log(Logger::ErrorLevel::WARN, "test: could not prepare the relay");
     }
 
-#ifdef HW_TEST_SEQUENCE
     /*
      * Hardware test sequence for the relay of device 0 - enable with -D HW_TEST_SEQUENCE in
      * platformio.ini. Mandatory for every new relay type and after a firmware/manufacturer
@@ -166,11 +131,81 @@ namespace
 #endif // HW_TEST_SEQUENCE
     // ---------- end TEST ONLY ----------
 
-    // One line per device: online state, relay state and every measurement. The line is built
-    // under the registry lock and logged after it is released - logging may block on a full
-    // serial buffer and must not hold up the NetworkWorker or the controller.
+    // TEST ONLY: local -> UTC conversion with the configured time zone (expected values for CET/CEST)
+    void testTimeConversion()
+    {
+        struct Case
+        {
+            Clock::Time local;
+            const char *expected;
+        };
+        const Case cases[] = {
+            {{2026, 1, 15, 8, 0, 0}, "07:00 UTC"},
+            {{2026, 7, 15, 8, 0, 0}, "06:00 UTC"},
+            {{2026, 3, 29, 2, 30, 0}, "01:30 UTC (gap)"},
+            {{2026, 10, 25, 2, 30, 0}, "01:30 UTC (doubled hour)"},
+            {{2026, 2, 31, 8, 0, 0}, "rejected"},
+            {{2026, 1, 15, 25, 0, 0}, "rejected"},
+        };
+        for (const Case &c : cases)
+        {
+            time_t utc = 0;
+            char msg[96] = {};
+            if (Clock::localToUtc(c.local, utc))
+            {
+                tm t = {};
+                gmtime_r(&utc, &t);
+                snprintf(msg, sizeof(msg), "TEST %04u-%02u-%02u %02u:%02u local -> %02d:%02d UTC, expected %s",
+                         c.local.year, c.local.month, c.local.day, c.local.hour, c.local.minute,
+                         t.tm_hour, t.tm_min, c.expected);
+            }
+            else
+                snprintf(msg, sizeof(msg), "TEST %04u-%02u-%02u %02u:%02u local -> rejected, expected %s",
+                         c.local.year, c.local.month, c.local.day, c.local.hour, c.local.minute, c.expected);
+            Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+        }
+    }
+
+    // Controller tick every TICK_MS: PoC temperature, decision.
+    void runController(unsigned long now)
+    {
+        static unsigned long lastTick = 0;
+        if (now - lastTick < Controller::TICK_MS)
+            return;
+        lastTick = now;
+        // PROOF OF CONCEPT: DHT22 #1 temperature for the hardcoded rule in the controller
+        float temperature = 0.0f;
+        const bool temperatureValid = SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now);
+        Controller::setPocTemperature(temperature, temperatureValid);
+        Controller::update(now);
+    }
+
+    // PROOF OF CONCEPT: every STATUS_LOG_MS the temperature the rule decides on
+    // (cached by the sensor class, no new measurement)
+    void logPocTemperature(unsigned long now)
+    {
+        static unsigned long lastLog = 0;
+        if (now - lastLog < STATUS_LOG_MS)
+            return;
+        lastLog = now;
+        float temperature = 0.0f;
+        char msg[48] = {};
+        if (SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now))
+            snprintf(msg, sizeof(msg), "DHT22 #1 %.1f °C", temperature);
+        else
+            snprintf(msg, sizeof(msg), "DHT22 #1 invalid");
+        Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+    }
+
+    // Every STATUS_LOG_MS one line per device: online state, relay state and every measurement.
+    // The line is built under the registry lock and logged after it is released - logging may
+    // block on a full serial buffer and must not hold up the NetworkWorker or the controller.
     void logStatus(unsigned long now)
     {
+        static unsigned long lastLog = 0;
+        if (now - lastLog < STATUS_LOG_MS)
+            return;
+        lastLog = now;
         for (uint8_t id = 0; id < DEVICE_MAX; id++)
         {
             char line[STATUS_LINE_LEN] = {};
@@ -228,61 +263,52 @@ void setup()
     NvsStorage::init();
     if (!System::init(APP_VERSION))
         Logger::log(Logger::ErrorLevel::ERROR, "System settings could not be initialised");
+    {
+        // System first: the time zone comes from its settings (Clock copies it)
+        char timeZone[SYSTEM_TIME_ZONE_LEN] = {};
+        if (!System::getTimeZone(timeZone, sizeof(timeZone)))
+            Logger::log(Logger::ErrorLevel::WARN, "time zone not readable, using UTC");
+        Clock::init(timeZone);
+    }
+    // testTimeConversion(); // TEST ONLY: conversion local -> UTC, comment out after the hardware test
+    // one-time: STA credentials into the NVS - comment out after the first run (and the include)
+  //  if (!System::setStaSsid(WIFI_SSID) || !System::setStaPassword(WIFI_PW) || !System::setStaMode(true))
+  //      Logger::log(Logger::ErrorLevel::WARN, "STA credentials could not be stored");
 
     if (!SensorManager::init())
         Logger::log(Logger::ErrorLevel::WARN, "not all sensors initialised, see log");
 
     ApDeviceRegistry::init();
 
-    // ---------- TEST ONLY ----------
-    onboardTestShellies();
-    prepareTestRelay();
-    // Soft-AP with the SSID/password the Shellys know from the last test - from the gitignored
-    // wifi_config.h, so the repository keeps only the factory defaults (InitalCredentials.h)
-    if (!System::setDeviceName(AP_SSID) || !System::setDevicePassword(AP_WIFI_PW))
-        Logger::log(Logger::ErrorLevel::ERROR, "test: AP credentials could not be set");
-    // ---------- end TEST ONLY ----------
+#ifdef HW_TEST_SEQUENCE
+    prepareTestRelay(); // TEST ONLY: failsafe 30 s and mode AUTO for the test sequence
+#endif
 
     if (!WiFiManager::initWiFi())
         Logger::log(Logger::ErrorLevel::ERROR, "Soft-AP could not be started");
     if (!NetworkWorker::start())
         Logger::log(Logger::ErrorLevel::ERROR, "NetworkWorker could not be started");
-
+    if (System::isStaMode() && System::isNtpEnabled())
+    {
+        char server[SYSTEM_NTP_SERVER_LEN] = {};
+        if (System::getNtpServer(server, sizeof(server)))
+            Clock::startNtp(server); // Clock copies the name, the buffer may go away
+        else
+            Logger::log(Logger::ErrorLevel::WARN, "NTP server not readable, NTP not started");
+    }
     Logger::log(Logger::ErrorLevel::MESSAGE, "setup done");
 }
 
 void loop()
 {
     const unsigned long now = millis();
-
-    static unsigned long lastTick = 0;
-    if (now - lastTick >= Controller::TICK_MS)
-    {
-        lastTick = now;
+    Clock::update(now);
 #ifdef HW_TEST_SEQUENCE
-        runTestSequence(now); // sets the mode, the controller turns it into desiredOn
+    runTestSequence(now); // TEST ONLY: sets the mode, the controller turns it into desiredOn
 #endif
-        // PROOF OF CONCEPT: DHT22 #1 temperature for the hardcoded rule in the controller
-        float temperature = 0.0f;
-        const bool temperatureValid = SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now);
-        Controller::setPocTemperature(temperature, temperatureValid);
-        Controller::update(now);
-    }
-
-    static unsigned long lastStatus = 0;
-    if (now - lastStatus >= STATUS_LOG_MS)
-    {
-        lastStatus = now;
-        logStatus(now);
-        // PROOF OF CONCEPT: the temperature the rule decides on (cached by the sensor class, no new measurement)
-        float temperature = 0.0f;
-        char msg[48] = {};
-        if (SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now))
-            snprintf(msg, sizeof(msg), "DHT22 #1 %.1f °C", temperature);
-        else
-            snprintf(msg, sizeof(msg), "DHT22 #1 invalid");
-        Logger::log(Logger::ErrorLevel::MESSAGE, msg);
-    }
-
+    runController(now);
+    // console output only - each line has its own timer, comment out to silence it
+    // logStatus(now);
+    // logPocTemperature(now);
     vTaskDelay(pdMS_TO_TICKS(10)); // give the CPU back between rounds
 }

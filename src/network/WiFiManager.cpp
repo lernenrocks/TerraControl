@@ -6,7 +6,7 @@
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
 #include "system/System.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include "common/SecureUtils.h"
 #include "common/NetworkUtils.h"
 #include "esp_wifi.h"

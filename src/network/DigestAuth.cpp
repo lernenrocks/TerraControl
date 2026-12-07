@@ -4,7 +4,7 @@
 
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include "common/SecureUtils.h"
 
 // buffer sizes

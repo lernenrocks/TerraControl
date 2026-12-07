@@ -3,7 +3,7 @@
 #include "common/SecureUtils.h"
 #include "storage/NvsStorage.h"
 #include <Arduino.h>
-#include "system/Logger.h"
+#include "common/Logger.h"
 #include "devices/EntityType.h"
 #include "devices/ShellyGen2Relay.h"
 
