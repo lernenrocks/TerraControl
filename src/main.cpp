@@ -270,7 +270,7 @@ void setup()
             Logger::log(Logger::ErrorLevel::WARN, "time zone not readable, using UTC");
         Clock::init(timeZone);
     }
-    testTimeConversion(); // TEST ONLY: conversion local -> UTC, comment out after the hardware test
+    // testTimeConversion(); // TEST ONLY: conversion local -> UTC, comment out after the hardware test
     // one-time: STA credentials into the NVS - comment out after the first run (and the include)
   //  if (!System::setStaSsid(WIFI_SSID) || !System::setStaPassword(WIFI_PW) || !System::setStaMode(true))
   //      Logger::log(Logger::ErrorLevel::WARN, "STA credentials could not be stored");
