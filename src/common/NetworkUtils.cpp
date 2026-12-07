@@ -1,3 +1,4 @@
+#include <cinttypes> // PRIu32/PRIx32: printf format for uint32_t (long on the new toolchain)
 #include <Arduino.h>
 #include <WiFi.h>
 #include "common/NetworkUtils.h"
@@ -44,7 +45,7 @@ namespace NetworkUtils
         // 0xFF has only the lowest 8 bits set, rest are 0.
         // & 0xFF isolates the lowest byte: AND with 0 blocks, AND with 1 passes through.
         // >> 8 shifts the next byte into the lowest position so & 0xFF can isolate it.
-        snprintf(out, len, "%u.%u.%u.%u",
+        snprintf(out, len, "%" PRIu32 ".%" PRIu32 ".%" PRIu32 ".%" PRIu32,
         ip & 0xFF,
         (ip >> 8) & 0xFF,
         (ip >> 16) & 0xFF,

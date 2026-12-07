@@ -10,7 +10,7 @@
 #include "common/SecureUtils.h"
 #include "common/NetworkUtils.h"
 #include "esp_wifi.h"
-#include "esp_netif_sta_list.h"
+#include "esp_wifi_ap_get_sta_list.h" // ESP-IDF 5: replaces esp_netif_sta_list.h
 constexpr unsigned long WIFI_RETRY_INTERVAL = 30000; /**< @brief 30 second try to connect to STA */
 
 #define URI_LEN 64
@@ -93,9 +93,15 @@ namespace WiFiManager
     bool resolveIp(const uint8_t *mac, char *buffer, size_t len)
     {
         wifi_sta_list_t staList = {};
-        esp_netif_sta_list_t netifList = {};
-        esp_wifi_ap_get_sta_list(&staList);
-        esp_netif_get_sta_list(&staList, &netifList);
+        wifi_sta_mac_ip_list_t netifList = {};
+        // Both calls report errors (ESP_OK = 0 on success). On an error the lists are not
+        // reliable - treat the device as not found, the caller handles that like "unreachable".
+        // No log here: resolveIp() runs before every request, a log line would repeat each cycle.
+        if (esp_wifi_ap_get_sta_list(&staList) != ESP_OK)
+            return false;
+        // ESP-IDF 5 name of esp_netif_get_sta_list(); falls back to the ARP table for a missing IP
+        if (esp_wifi_ap_get_sta_list_with_ip(&staList, &netifList) != ESP_OK)
+            return false;
         for (size_t i = 0; i < netifList.num; i++)
         {
             if (memcmp(mac, netifList.sta[i].mac, MAC_LEN) == 0)
