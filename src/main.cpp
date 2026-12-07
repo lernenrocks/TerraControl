@@ -10,6 +10,7 @@
  * Devices and AP credentials come from the NVS (onboarded before; wizard follows later).
  */
 
+#include <cinttypes> // PRIu32/PRIx32: printf format for uint32_t (long on the new toolchain)
 #include <Arduino.h>
 #include <cstdarg>
 #include "storage/NvsStorage.h"
@@ -97,7 +98,8 @@ namespace
      *                      WITHOUT an "on=false" request in the log; actual=off, desired stays on
      *  >200 s              stays off, nothing switches on again
      *
-     * With the DHT22 proof of concept active, the rule takes over again after 170 s (AUTO).
+     * The DHT22 proof of concept is switched off while HW_TEST_SEQUENCE is set (runController()),
+     * so AUTO really means "no decision".
      */
     struct TestStep
     {
@@ -175,7 +177,12 @@ namespace
         lastTick = now;
         // PROOF OF CONCEPT: DHT22 #1 temperature for the hardcoded rule in the controller
         float temperature = 0.0f;
-        const bool temperatureValid = SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now);
+        bool temperatureValid = SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now);
+#ifdef HW_TEST_SEQUENCE
+        // TEST ONLY: no temperature rule during the relay test - in AUTO the controller then
+        // decides nothing, exactly the "failed sensor" case the sequence checks after 170 s
+        temperatureValid = false;
+#endif
         Controller::setPocTemperature(temperature, temperatureValid);
         Controller::update(now);
     }
@@ -257,7 +264,7 @@ void setup()
     delay(2000); // time to open the serial monitor
 
     char msg[64] = {};
-    snprintf(msg, sizeof(msg), "TerraControl %s, free heap %u bytes", APP_VERSION, ESP.getFreeHeap());
+    snprintf(msg, sizeof(msg), "TerraControl %s, free heap %" PRIu32 " bytes", APP_VERSION, ESP.getFreeHeap());
     Logger::log(Logger::ErrorLevel::MESSAGE, msg);
 
     NvsStorage::init();

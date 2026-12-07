@@ -1,3 +1,4 @@
+#include <cinttypes> // PRIu32/PRIx32: printf format for uint32_t (long on the new toolchain)
 #include <WiFi.h>
 #include <esp_random.h>
 #include <mbedtls/sha256.h>
@@ -161,7 +162,7 @@ namespace DigestAuth
         sha256Hex(ha2Input, ha2, strlen(ha2Input));
         // cnonce:
         char cnonce[CNONCE_LEN + 1];
-        snprintf(cnonce, sizeof(cnonce), "%08x", (uint32_t)esp_random()); // client-generated random
+        snprintf(cnonce, sizeof(cnonce), "%08" PRIx32, (uint32_t)esp_random()); // client-generated random
         // nc:
         const char *nc = "1"; // Shelly Gen2/3 expects nc=1
         //? move to enum for other device types

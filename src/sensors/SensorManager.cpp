@@ -1,3 +1,4 @@
+#include <cinttypes> // PRIu32/PRIx32: printf format for uint32_t (long on the new toolchain)
 #include "sensors/SensorManager.h"
 #include "sensors/DHT22Temperature.h"
 #include "sensors/DHT22Humidity.h"
@@ -37,7 +38,7 @@ namespace SensorManager
             if (!dhtT)
             {
                 char msg[64];
-                snprintf(msg, sizeof(msg), "DHT allocation failed, pin index %d, free heap %u", (int)i, ESP.getFreeHeap());
+                snprintf(msg, sizeof(msg), "DHT allocation failed, pin index %d, free heap %" PRIu32, (int)i, ESP.getFreeHeap());
                 Logger::log(Logger::ErrorLevel::ERROR, msg);
                 success = false;
             }
@@ -50,7 +51,7 @@ namespace SensorManager
             if (!dhtH)
             {
                 char msg[64];
-                snprintf(msg, sizeof(msg), "DHT allocation failed, pin index %d, free heap %u", (int)i, ESP.getFreeHeap());
+                snprintf(msg, sizeof(msg), "DHT allocation failed, pin index %d, free heap %" PRIu32, (int)i, ESP.getFreeHeap());
                 Logger::log(Logger::ErrorLevel::ERROR, msg);
                 success = false;
             }
@@ -64,7 +65,7 @@ namespace SensorManager
         if (!soilM)
         {
             char msg[64];
-            snprintf(msg, sizeof(msg), "Soil Moisture Sensor allocation failed, pin %d, free heap %u", ANALOG_IN_0, ESP.getFreeHeap());
+            snprintf(msg, sizeof(msg), "Soil Moisture Sensor allocation failed, pin %d, free heap %" PRIu32, ANALOG_IN_0, ESP.getFreeHeap());
             Logger::log(Logger::ErrorLevel::ERROR, msg);
             success = false;
         }

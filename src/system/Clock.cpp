@@ -4,7 +4,12 @@
 #include <RTClib.h>
 #include <sys/time.h>
 #include <atomic>
+#include <optional>
 #include <esp_sntp.h>
+
+// time_t must be 64 bit, otherwise every time calculation overflows on 19.01.2038.
+// Arduino core 2.x had 32 bit; this stops the build if a framework with 32 bit ever comes back.
+static_assert(sizeof(time_t) == 8, "time_t must be 64 bit (2038 overflow)");
 
 namespace
 {
@@ -59,18 +64,20 @@ namespace
         return true;
     }
 
-    // Reads and decodes the RTC time (UTC). false on an I2C error (readRtc() has logged it).
+    // Reads and decodes the RTC time (UTC). Empty on an I2C error (readRtc() has logged it).
     // No plausibility check here - the callers decide what is plausible.
-    bool readRtcTime(DateTime &t)
+    // std::optional ("a DateTime or nothing") instead of bool + out parameter: assigning to an
+    // existing DateTime (t = DateTime(...)) is deprecated for RTClib's class on the new compiler,
+    // returning a new one is not.
+    std::optional<DateTime> readRtcTime()
     {
         uint8_t raw[7] = {};
         if (!readRtc(DS3231_TIME, raw, sizeof(raw)))
-            return false;
+            return std::nullopt;
         // decoded like RTClib's now(): 24 h mode (adjust() writes it, & 0x3F drops the 12/24 h bit),
         // month without the century bit (& 0x7F), weekday (raw[3]) not needed - DateTime computes it
-        t = DateTime(2000 + bcdToBin(raw[6]), bcdToBin(raw[5] & 0x7F), bcdToBin(raw[4]),
-                     bcdToBin(raw[2] & 0x3F), bcdToBin(raw[1]), bcdToBin(raw[0] & 0x7F));
-        return true;
+        return DateTime(2000 + bcdToBin(raw[6]), bcdToBin(raw[5] & 0x7F), bcdToBin(raw[4]),
+                        bcdToBin(raw[2] & 0x3F), bcdToBin(raw[1]), bcdToBin(raw[0] & 0x7F));
     }
 
     // Writes the current system time to the RTC and confirms it by reading back:
@@ -80,12 +87,12 @@ namespace
     {
         const time_t utc = time(nullptr);
         rtc.adjust(DateTime(static_cast<uint32_t>(utc))); // writes the time and clears OSF
-        DateTime t;
+        const std::optional<DateTime> t = readRtcTime();
         uint8_t status = 0;
-        if (!readRtcTime(t) || !readRtc(DS3231_STATUSREG, &status, 1))
+        if (!t || !readRtc(DS3231_STATUSREG, &status, 1)) // !t: no time read
             return false; // readRtc() has logged the I2C error
         // int64_t: the difference of two unsigned/32-bit values may be negative
-        const int64_t diff = static_cast<int64_t>(t.unixtime()) - static_cast<int64_t>(utc);
+        const int64_t diff = static_cast<int64_t>(t->unixtime()) - static_cast<int64_t>(utc);
         if (diff < -RTC_WRITE_TOLERANCE_S || diff > RTC_WRITE_TOLERANCE_S || (status & DS3231_OSF))
         {
             Logger::log(Logger::ErrorLevel::WARN, "RTC write not confirmed");
@@ -107,9 +114,10 @@ namespace
             Logger::log(Logger::ErrorLevel::ERROR, "RTC lost power change battery");
             return false;
         }
-        DateTime t;
-        if (!readRtcTime(t))
+        const std::optional<DateTime> rtcTime = readRtcTime();
+        if (!rtcTime)
             return false;
+        const DateTime &t = *rtcTime; // * gives the DateTime inside the optional
         if (!t.isValid() || t.year() < MIN_VALID_YEAR)
         {
             char msg[32] = {};
@@ -155,14 +163,14 @@ namespace Clock
     void startNtp(const char *server)
     {
         // stop first: SNTP may read ntpServer at any time while it runs
-        if (sntp_enabled())
-            sntp_stop();
+        if (esp_sntp_enabled())
+            esp_sntp_stop();
         if (strlcpy(ntpServer, server, sizeof(ntpServer)) >= sizeof(ntpServer))
         {
             Logger::log(Logger::ErrorLevel::WARN, "NTP server name too long, NTP not started");
             return;
         }
-        sntp_set_sync_interval(NTP_INTERVAL_MS);
+        esp_sntp_set_sync_interval(NTP_INTERVAL_MS);
         configTzTime(timeZoneText, ntpServer);
     }
 
@@ -175,7 +183,7 @@ namespace Clock
     void update(unsigned long now)
     {
         // 1. SNTP sets the system time itself; COMPLETED is reported once per answer
-        if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED)
+        if (esp_sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED)
         {
             const time_t utc = time(nullptr);
             rtcNeedsWrite = true; // written in step 2 - one write path for NTP and setLocal()
