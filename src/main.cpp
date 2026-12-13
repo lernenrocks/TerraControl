@@ -16,7 +16,9 @@
 #include "storage/NvsStorage.h"
 #include "system/System.h"
 #include "common/Logger.h"
+#include "common/HardwareVariant.h"
 #include "sensors/SensorManager.h"
+//#include "sensors/SoilMoisture.h" // calibration keys - only for the one-time calibration in setup()
 #include "devices/ApDeviceRegistry.h"
 #include "devices/ApDeviceRelayBase.h"
 #include "devices/ApDeviceSensor.h"
@@ -187,21 +189,24 @@ namespace
         Controller::update(now);
     }
 
-    // PROOF OF CONCEPT: every STATUS_LOG_MS the temperature the rule decides on
-    // (cached by the sensor class, no new measurement)
-    void logPocTemperature(unsigned long now)
+    // Every STATUS_LOG_MS one line with all local sensors of the hardware variant. An invalid
+    // sensor shows its last reading in brackets: nan = DHT22 does not answer, 0 or 4095 = analog
+    // pin at the rail, any other analog value = not calibrated.
+    void logSensors(unsigned long now)
     {
         static unsigned long lastLog = 0;
         if (now - lastLog < STATUS_LOG_MS)
             return;
         lastLog = now;
-        float temperature = 0.0f;
-        char msg[48] = {};
-        if (SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now))
-            snprintf(msg, sizeof(msg), "DHT22 #1 %.1f °C", temperature);
-        else
-            snprintf(msg, sizeof(msg), "DHT22 #1 invalid");
-        Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+        char line[STATUS_LINE_LEN] = "sensors";
+        for (const SensorDefinition &def : SENSORS)
+        {
+            float value = 0.0f;
+            const bool valid = SensorManager::readSensor(value, false, def.sensorId, now);
+            appendf(line, sizeof(line), valid ? " | %u (pin %u) %.1f" : " | %u (pin %u) invalid (%.1f)",
+                    def.sensorId, def.pin, value);
+        }
+        Logger::log(Logger::ErrorLevel::MESSAGE, line);
     }
 
     // Every STATUS_LOG_MS one line per device: online state, relay state and every measurement.
@@ -266,6 +271,9 @@ void setup()
     char msg[64] = {};
     snprintf(msg, sizeof(msg), "TerraControl %s, free heap %" PRIu32 " bytes", APP_VERSION, ESP.getFreeHeap());
     Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+    // which sensor table this firmware was built with (common/HardwareVariant.h)
+    snprintf(msg, sizeof(msg), "Variant %s / %08" PRIX32, VARIANT_NAME, VARIANT_CHECKSUM);
+    Logger::log(Logger::ErrorLevel::MESSAGE, msg);
 
     NvsStorage::init();
     if (!System::init(APP_VERSION))
@@ -284,6 +292,16 @@ void setup()
 
     if (!SensorManager::init())
         Logger::log(Logger::ErrorLevel::WARN, "not all sensors initialised, see log");
+    /*{
+        // one-time: soil moisture calibration (sensorId 8) into the NVS - comment out after the first run
+        StaticJsonDocument<64> calibration;
+        calibration[CALIBRATE_KEY_DRY] = 3080.0f;
+        calibration[CALIBRATE_KEY_WET] = 1220.0f;
+        const bool stored = SensorManager::calibrateSensorHardware(calibration.as<JsonObjectConst>(), 8);
+        Logger::log(stored ? Logger::ErrorLevel::MESSAGE : Logger::ErrorLevel::ERROR,
+                    stored ? "soil moisture calibration stored" : "soil moisture calibration NOT stored");
+    }
+    */
 
     ApDeviceRegistry::init();
 
@@ -316,6 +334,6 @@ void loop()
     runController(now);
     // console output only - each line has its own timer, comment out to silence it
     // logStatus(now);
-    // logPocTemperature(now);
+    logSensors(now);
     vTaskDelay(pdMS_TO_TICKS(10)); // give the CPU back between rounds
 }

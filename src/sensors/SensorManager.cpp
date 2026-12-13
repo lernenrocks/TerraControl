@@ -4,20 +4,34 @@
 #include "sensors/DHT22Humidity.h"
 #include "sensors/SoilMoisture.h"
 #include "common/Logger.h"
-#include <vector>
-
-constexpr const uint8_t MAX_DHT_22 = 4;
+#include "common/HardwareVariant.h"
+#include <iterator>
+#include <new>
 
 namespace
 {
-    std::vector<SensorBase *> sensors;
-    DHT dht[MAX_DHT_22] = {DHT(DHTPIN_0, DHT22), DHT(DHTPIN_1, DHT22), DHT(DHTPIN_2, DHT22), DHT(DHTPIN_3, DHT22)};
-    uint8_t nextSensorId = 0;
+    constexpr size_t SENSOR_COUNT = std::size(SENSORS);
+    SensorBase *sensors[SENSOR_COUNT];
+    DHT *dhts[SENSOR_COUNT];
+
+    DHT *getDht(size_t idx)
+    {
+        for (size_t i = 0; i < idx; i++)
+        {
+            if (dhts[i] && SENSORS[i].pin == SENSORS[idx].pin)
+                return dhts[i];
+        }
+        DHT *dht = new (std::nothrow) DHT(SENSORS[idx].pin, DHT22);
+        if (dht)
+            dht->begin();
+        return dht;
+    }
+
     SensorBase *find(const uint8_t sensorId)
     {
         for (SensorBase *s : sensors)
         {
-            if (s->getSensorId() == sensorId)
+            if (s && s->getSensorId() == sensorId)
             {
                 return s;
             }
@@ -29,55 +43,40 @@ namespace SensorManager
 {
     bool init()
     {
-        bool success=true;
-        // initialise DHT
-        for (size_t i = 0; i < MAX_DHT_22; i++)
+        bool success = true;
+        for (size_t i = 0; i < SENSOR_COUNT; i++)
         {
-            dht[i].begin();
-            DHT22Temperature *dhtT = new (std::nothrow) DHT22Temperature(&dht[i], nextSensorId);
-            if (!dhtT)
+            const SensorDefinition &def = SENSORS[i];
+            switch (def.sensorType)
             {
-                char msg[64];
-                snprintf(msg, sizeof(msg), "DHT allocation failed, pin index %d, free heap %" PRIu32, (int)i, ESP.getFreeHeap());
+            case SensorType::DHT22_TEMPERATURE:
+                dhts[i] = getDht(i);
+                if (dhts[i])
+                    sensors[i] = new (std::nothrow) DHT22Temperature(dhts[i], def.sensorId);
+                break;
+            case SensorType::DHT22_HUMIDITY:
+                dhts[i] = getDht(i);
+                if (dhts[i])
+                    sensors[i] = new (std::nothrow) DHT22Humidity(dhts[i], def.sensorId);
+                break;
+            case SensorType::SOIL_MOISTURE:
+                sensors[i] = new (std::nothrow) SoilMoisture(def.pin, def.sensorId);
+                break;
+            default:
+                break;
+            }
+            if (!sensors[i])
+            {
+                char msg[80];
+                snprintf(msg, sizeof(msg), "Sensor %u (pin %u) not created, free heap %" PRIu32,
+                         def.sensorId, def.pin, ESP.getFreeHeap());
                 Logger::log(Logger::ErrorLevel::ERROR, msg);
                 success = false;
             }
-            else
-            {
-                sensors.push_back(dhtT);
-            }
-            nextSensorId++;
-            DHT22Humidity *dhtH = new (std::nothrow) DHT22Humidity(&dht[i], nextSensorId);
-            if (!dhtH)
-            {
-                char msg[64];
-                snprintf(msg, sizeof(msg), "DHT allocation failed, pin index %d, free heap %" PRIu32, (int)i, ESP.getFreeHeap());
-                Logger::log(Logger::ErrorLevel::ERROR, msg);
-                success = false;
-            }
-            else
-            {
-                sensors.push_back(dhtH);
-            }
-            nextSensorId++;
         }
-        SoilMoisture *soilM = new (std::nothrow) SoilMoisture(ANALOG_IN_0, nextSensorId);
-        if (!soilM)
-        {
-            char msg[64];
-            snprintf(msg, sizeof(msg), "Soil Moisture Sensor allocation failed, pin %d, free heap %" PRIu32, ANALOG_IN_0, ESP.getFreeHeap());
-            Logger::log(Logger::ErrorLevel::ERROR, msg);
-            success = false;
-        }
-        else
-        {
-            sensors.push_back(soilM);
-            
-        }
-        nextSensorId++;
         return success;
     }
-    bool readSensor(float &value, bool raw, uint8_t sensorId,unsigned long now)
+    bool readSensor(float &value, bool raw, uint8_t sensorId, unsigned long now)
     {
         SensorBase *s = find(sensorId);
         if (!s)
