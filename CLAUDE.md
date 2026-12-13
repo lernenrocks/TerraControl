@@ -85,6 +85,7 @@ Kein Merge mit dem Prototyp (`esp32/terrasteuerung`) — Neuentwicklung.
 - `include/` nur noch für lokale Konfiguration (`wifi_config.h` gitignored, `wifi_config.h.example`, `InitalCredentials.h`)
 - Includes nennen das Modul: `#include "devices/ApDevice.h"` (`-I src` in beiden Umgebungen der `platformio.ini`) — auch innerhalb desselben Moduls, damit die Abhängigkeiten am Dateikopf sichtbar sind
 - Neue `.cpp`, die nativ getestet werden, im `build_src_filter` von `[env:native]` mit Modulpfad eintragen (`+<devices/ApDevice.cpp>`)
+- **Benannte Ausnahme (2026-12-12)**: `common/HardwareVariant.h` bindet `sensors/SensorTypes.h` ein, weil die Variante die Sensorbestückung beschreibt — `SensorTypes.h` bleibt in `sensors/`, weil man es dort sucht. Sonst hängt nichts in `common/` von einem anderen Modul ab
 - Verworfen: PlatformIO-`lib/` mit einer lokalen Bibliothek pro Modul — PlatformIO würde dann auch Arduino-abhängige Module für den nativen Build übersetzen, `build_src_filter` greift für `lib/` nicht
 - **Abhängigkeiten (Stand 2026-12-05)**: `network`/`control → devices`, `network → system` (`System`), `devices`/`sensors → storage`, alle `→ common` (`Logger` u.a.), `system → storage`. Keine gegenseitige Abhängigkeit mehr — der frühere Kreis `system ↔ storage` ist mit dem Umzug des `Logger` nach `common/` aufgelöst
 - **Logger ohne Abhängigkeiten (2026-12-05)**: Zeitstempel holt der `Logger` aus der Systemzeit (`time()`), nicht von `Clock`. Das NOR-Modul ruft er nicht selbst auf — `main.cpp` meldet beim Boot eine Ausgabefunktion an (z.B. `Logger::setOutput(...)`, Abhängigkeitsumkehr wie `esp_log_set_vprintf()` der ESP-IDF). So bleibt `common` frei von Abhängigkeiten
@@ -115,7 +116,7 @@ Kein Merge mit dem Prototyp (`esp32/terrasteuerung`) — Neuentwicklung.
 - **`JsonParser`**: nach `debricated/JsonParser.cpp`/`.h` verschoben (deprecated, 2026-09-16) — kein aktives Modul mehr, siehe „GET_STATUS/SWITCH-Ablauf" unten für den Nachfolgepfad (`deserializeJson()` direkt im `NetworkWorker`)
 - **`Monitoring`** (Arbeitsname, 2026-10-26 umbenannt von „Watchdog“ — Verwechslung mit dem ESP-Task-Watchdog vermeiden): inhaltliche Laufzeitüberwachung, kein Eingriff in Schaltlogik — prüft Anomalien auf Entity-Werten (z.B. Strom fließt obwohl `output == false`); zählt Parse-Fehler pro Relay und warnt ab Schwelle; Reaktionsstufen: `[WARN]` → Exception-Log (NVS/NOR-Flash) → später Notification; kein automatischer Neustart. Noch nicht gebaut
 - **ESP-Task-Watchdog** (Hardware-/IDF-Funktion, getrennt vom `Monitoring`, 2026-10-26 besprochen, noch nicht eingebaut): überwacht, ob Tasks noch laufen — Controller (Loop-Task: `enableLoopWDT()`/`feedLoopWDT()`) und Worker (`esp_task_wdt_add()`/`esp_task_wdt_reset()`) füttern ihn pro Takt; bei Ausbleiben Neustart (explizit per `esp_task_wdt_init(timeout, true)` setzen, Arduino-Default ungeprüft). Erkennt hängende Tasks, nicht falsch entscheidende. **Gegen Neustart-Schleifen (2026-10-29)**: jeder Netzwerkaufruf hat einen Timeout; der NetworkWorker füttert den Watchdog nach jedem einzelnen Netzwerkaufruf, nicht nur pro Durchlauf; Watchdog-Timeout > längster Einzelaufruf mit Reserve (z.B. ≤ 5 s / 30 s) — sonst triggert ein langer Durchlauf nach Boot oder Netzausfall (alle Geräte fällig, mehrere offline) Neustart um Neustart. Hängender Worker ist für die Relais sicher (keine Erneuerung → `toggle_after`)
-- **`SensorManager`**: Sensor-Orchestrator — hält `std::vector<SensorBase *>` (kein generisches `SensorEntry`-DTO, das gibt es nicht); lokale Sensoren (DHT22, SoilMoisture) direkt lesen, Wert per `readSensor(value, raw, sensorId, now)` abrufbar (Pull, `false` bei ungültigem Wert; Zeitpunkt des letzten gültigen Werts über `SensorBase::getLastValid()`); feste `sensorId`s, nichts rutscht nach. Messwerte von C3-Knoten und Shelly-Leistungsmessung laufen **nicht** über den SensorManager, sondern als Entities am jeweiligen `ApDevice` (2026-10-29) — eine einheitliche Abfrage beider Quellen für den Controller ist offen (Controller-Sprint)
+- **`SensorManager`**: Sensor-Orchestrator — legt beim Boot die Sensoren aus der Tabelle der Hardware-Variante an (siehe „Sensor-Architektur“) und hält sie in einem festen Array `SensorBase *sensors[]` (kein generisches `SensorEntry`-DTO, das gibt es nicht); lokale Sensoren (DHT22, SoilMoisture) direkt lesen, Wert per `readSensor(value, raw, sensorId, now)` abrufbar (Pull, `false` bei ungültigem Wert; Zeitpunkt des letzten gültigen Werts über `SensorBase::getLastValid()`); feste `sensorId`s, nichts rutscht nach. Messwerte von C3-Knoten und Shelly-Leistungsmessung laufen **nicht** über den SensorManager, sondern als Entities am jeweiligen `ApDevice` (2026-10-29) — eine einheitliche Abfrage beider Quellen für den Controller ist offen (Controller-Sprint)
 
 ### Relay-Zykluslogik
 - **RelayMode** (Enum in `ApDeviceRelayBase`): `AUTO` | `FORCED_ON` | `FORCED_OFF`
@@ -251,7 +252,8 @@ Gefunden im RemoteSensor-Projekt beim Garage-Einsatz: Synology-DSM-curl 7.86 bek
 | Komponente | Interface | Pins |
 |---|---|---|
 | DS3231 RTC | I²C | SDA=21, SCL=22 |
-| DHT22 #0–#3 | Single-Bus | GPIO 25, 26, 27, 33 |
+| DHT22 #0–#3 | Single-Bus | GPIO 33, 25, 26, 27 (`sensorId` 0/1, 2/3, 4/5, 6/7: Temperatur/Feuchte) |
+| Bodenfeuchte | analog | GPIO 35 (`sensorId` 8) |
 | NOR-Flash (mehrere W25Q-Chips, je 128 Mbit / 16 MB) | SPI, eigene CS-Leitung pro Chip | MOSI/MISO/SCK geteilt |
 
 ---
@@ -317,8 +319,11 @@ Sensoren werden in individuellen 3D-gedruckten Gehäusen verbaut, die sich optis
 12. **Flash Encryption** — NVS-Verschlüsselung als erster Schritt (AES-256, Schlüssel in eFuse, Hardware-Beschleuniger); für Marktreife: Secure Boot + vollständige Flash-Verschlüsselung; verhindert Credential-Extraktion bei gestohlenen Geräten
 
 ### Sensor-Architektur
-- Kein generisches `SensorEntry`-DTO (gibt es nicht) — `SensorManager` hält `std::vector<SensorBase *>`, jeder Sensor ist ein eigenes `SensorBase`-Objekt (DHT22Temperature, DHT22Humidity, SoilMoisture, ...), abgefragt über `SensorManager::readSensor(value, raw, sensorId, now)` (Pull)
-- Registrierung analog zu Shellys: API-Funktion, zunächst in `setup()` aufgerufen, später über die GUI
+- Kein generisches `SensorEntry`-DTO (gibt es nicht) — `SensorManager` hält ein festes Array von `SensorBase *`, jeder Messwert ist ein eigenes `SensorBase`-Objekt (DHT22Temperature, DHT22Humidity, SoilMoisture, ...), abgefragt über `SensorManager::readSensor(value, raw, sensorId, now)` (Pull)
+- **Feste Sensortabelle pro Hardware-Variante (gebaut 2026-12-13, `common/HardwareVariant.h`)**: eine Zeile pro Messwert (`sensorId`, `SensorType`, Pin), ausgewählt beim Build über `-D VARIANT_...` in `platformio.ini` (fehlt das Flag, bricht der Build ab). Die Bestückung steht in der Firmware, nicht im NVS — die MainUnit kennt sie auch nach einem Werksreset. Nicht erreichbare Sensoren werden trotzdem angelegt und liefern ungültige Werte. Temperatur und Feuchte eines DHT22 teilen sich über den Pin ein `DHT`-Objekt
+  - **Kennung**: lesbarer Name (`DHT22x4_SOILx1`) + Prüfsumme über die Tabelle (FNV-1a, vom Compiler berechnet), beides im Boot-Log. Das OTA soll damit später eine Firmware für andere Hardware ablehnen
+  - Eine vergebene `sensorId` innerhalb einer Variante nie anders verwenden (NVS-Schlüssel `s<id>_…` und Schaltregeln hängen daran); neue `SensorType`s hinten anfügen, der Zahlenwert geht in die Prüfsumme ein
+  - Frei wählbare Anschlüsse: frühestens nächste Produktiteration; weitere Sensortypen vorerst über den SensorNode
 - Lokale Sensoren werden direkt gelesen, kein Schreiben in einen zentralen Hub (den gibt es nicht mehr); Messwerte von C3-Knoten kommen als Entities am `ApDevice` (siehe Modul-Abschnitt `SensorManager`)
 - **Gültigkeit (entschieden 2026-10-25/29)**: Prüfung pro Sensorklasse in `readRaw()` (nicht zentral), Zeitpunkt des letzten gültigen Werts über `SensorBase::getLastValid()`; bei Entities am `ApDevice`: Gerät frisch (`now - lastSeen <= 3 × updateTime`) + Gültigkeits-Flag pro Entity, kein Zeitstempel pro Entity
 
