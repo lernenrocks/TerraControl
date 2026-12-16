@@ -216,13 +216,13 @@ Kein Merge mit dem Prototyp (`esp32/terrasteuerung`) — Neuentwicklung.
 - Kein direkter Zugriff auf `WiFiManager` — Overrides laufen über denselben Zustand, den der Controller ohnehin ausliest. **Entschieden 2026-10-29**: der ApiWorker schreibt nur den `RelayMode` (`setMode()` unter Registry-Lock, NVS + RAM), nie `desiredOn` — die Konsequenz aus dem Mode (`desiredOn`, `lastDecision`) schreibt der Controller im nächsten Takt. Außerdem quittiert der ApiWorker `broken` (User). Siehe „Schaltmodell B“, Schreibrechte
 
 ### Digest Auth: stilles Abschneiden von Header-Feldern (gefunden 2026-11-24, offen)
-Gefunden im RemoteSensor-Projekt beim Garage-Einsatz: Synology-DSM-curl 7.86 bekam vom Sensorknoten dauerhaft 401, obwohl sein Hash nachweislich korrekt war. Ursache ist ein Muster, das in beiden Projekten steckt: **feste Puffer für Header-Felder + `extractValue()` kürzt zu lange Werte stillschweigend und meldet trotzdem Erfolg** → mit dem gekürzten Wert wird ein falscher Hash gerechnet → 401 ohne jeden Hinweis auf die Ursache.
+Gefunden im RemoteSensor-Projekt: curl 7.86 bekam vom Sensorknoten dauerhaft 401, obwohl sein Hash nachweislich korrekt war. Ursache ist ein Muster, das in beiden Projekten steckt: **feste Puffer für Header-Felder + `extractValue()` kürzt zu lange Werte stillschweigend und meldet trotzdem Erfolg** → mit dem gekürzten Wert wird ein falscher Hash gerechnet → 401 ohne jeden Hinweis auf die Ursache.
 
 **Server-Rolle (ApiWorker, noch nicht gebaut) — direkt betroffen, sobald die RemoteSensor-Referenz übernommen wird:**
 - Im RemoteSensor ist `CNONCE_BUF_LEN = 16`. Den `cnonce` wählt der **Client**, RFC 7616 begrenzt seine Länge nicht. curl 8.x schickt 16 Zeichen (geht zufällig), curl 7.86 schickt 44 Zeichen Base64. Browser, Python, Home Assistant o. ä. als API-Clients des ApiWorkers sind damit Glückssache.
 - Beim Übertragen gleich richtig bauen: `cnonce` großzügig dimensionieren (64), Puffer für die Hash-Eingabe als `constexpr` aus den Einzelgrößen berechnen statt einer festen Zahl, `extractValue()` gibt bei zu langem Wert `false` zurück (→ sauberer 401 + `[WARN]`), `snprintf`-Rückgabewerte prüfen. Der Fix-Plan steht ausführlich in der RemoteSensor-`CLAUDE.md`, Abschnitt „Nächste Runde an der SensorNode“; dort wird er auch zuerst umgesetzt.
 - **Höheres Risiko als beim Sensorknoten**: Der C3 wird nur von der MainUnit und eigenen Skripten angesprochen, die REST-API der MainUnit dagegen von fremden Clients, deren Digest-Implementierung wir nicht kontrollieren (Home Assistant, Node-RED, Skripte, Browser, ältere curl-Versionen auf NAS/Routern). Die Feldlängen im Header bestimmt dort der Client.
-- **Abnahmekriterium für den ApiWorker-Sprint**: Auth gegen mehrere echte Clients testen, nicht nur gegen das lokale curl — mindestens curl 8.x, curl 7.x (z. B. auf dem Synology-NAS, bekannt: 44-Zeichen-`cnonce`), Python `requests.auth.HTTPDigestAuth`, ein Browser. Zusätzlich ein Unit-Test für den Header-Parser mit überlangem `cnonce`, der sauber abgelehnt werden muss statt gekürzt.
+- **Abnahmekriterium für den ApiWorker-Sprint**: Auth gegen mehrere echte Clients testen, nicht nur gegen das lokale curl — mindestens curl 8.x, curl 7.x (bekannt: curl 7.86 schickt einen 44-Zeichen-`cnonce`), Python `requests.auth.HTTPDigestAuth`, ein Browser. Zusätzlich ein Unit-Test für den Header-Parser mit überlangem `cnonce`, der sauber abgelehnt werden muss statt gekürzt.
 
 **Client-Rolle (bestehendes `DigestAuth.cpp`) — gleiches Muster, aber aktuell nicht ausgelöst:**
 - `extractValue()` kürzt hier genauso still. Betroffen sind die vom **Server** gelieferten Felder: `NONCE_MAX 32` (inkl. Nullterminator → max. 31 Zeichen), `REALM_MAX 64`. Shelly-Nonce (10 Ziffern) und C3-Nonce (16 Hex) passen, deshalb fällt es heute nicht auf. Ein Gerät mit längerem Nonce (z. B. 32 oder 64 Hex, bei anderen Servern üblich) bekäme still 401.
@@ -357,6 +357,7 @@ Sensoren werden in individuellen 3D-gedruckten Gehäusen verbaut, die sich optis
 - **Für die C3-Überarbeitung (noch nicht umgesetzt)**:
   - **Typ pro Wert in `/sensors`** (2026-10-24): fängt Umkonfiguration oder Firmware-Update am C3 ab — die MainUnit vergleicht mit dem erwarteten Typ der Entity, Abweichung → Entity ungültig (siehe „Referenz-Stabilität“)
   - **Skalierung in der Web-GUI nicht setzbar** (2026-11-03): Offset (Correction) lässt sich setzen, Scale nicht — Ursache ungeprüft (fehlende REST-Route, fehlender Aufruf von `setScale()` oder nur die GUI)
+  - **Kabelbruch zwischen Wägezelle und HX711 erkennen** (Andy, 2026-12-13): der HX711 kann auch ohne angeschlossene Zelle Werte liefern (Annahme, nicht getestet) — die Sensorklasse auf dem C3 muss das als ungültig melden. Zuerst prüfen, ob sie es schon tut
   - **README fürs Repo** (2026-11-03): Zweck, Hardware (HX711 + Wägezelle, DHT22), REST-Endpunkte, Bezug zu TerraControl — das TerraControl-README verlinkt dorthin
 - **Antwortformat** `GET /status`: `{"mac": "AA:BB:CC:DD:EE:FF", "uptime": 3600, "rssi": -65}` — MAC ist persistenter Identifier, zwingend für Onboarding
 - C3 betreibt **Light Sleep** zwischen Abfragen: WiFi-Assoziation bleibt aktiv, eingehende TCP-Verbindung weckt den C3 sofort; spart Strom auch bei kabelgebundener Versorgung
@@ -424,7 +425,7 @@ Sensoren werden in individuellen 3D-gedruckten Gehäusen verbaut, die sich optis
 - Anknüpfungspunkt: der lokale SNTP-Server der MainUnit (geplant für die Shellys, Schritt 4) — neu wäre nur das Aushandeln der Zeitquelle
 
 ### Fernzugriff
-- Empfohlen: WireGuard VPN auf Synology NAS
+- Empfohlen: WireGuard VPN (z. B. auf einem NAS oder Router)
 
 ## Nice to have
 
