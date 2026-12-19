@@ -49,14 +49,10 @@ bool EntryList::put(const ScheduleEntry &entry)
         cur = cur->next;
     }
 
-    // Same start time: overwrite the values, keep the node and its link.
-    // Checked before the limit, so a full list can still change its entries.
+    // Same start time: rejected, the list stays unchanged. The readers always fill a
+    // new, empty list, so a duplicate can only come from faulty input.
     if (cur != nullptr && cur->startSeconds == entry.startSeconds)
-    {
-        cur->threshold = entry.threshold;
-        cur->behavior = entry.behavior;
-        return true;
-    }
+        return false;
 
     if (size() >= SCHEDULE_ENTRY_MAX)
         return false;

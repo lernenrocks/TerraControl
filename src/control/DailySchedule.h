@@ -28,8 +28,8 @@ public:
     EntryList(const EntryList &) = delete;
     EntryList &operator=(const EntryList &) = delete;
 
-    // Inserts a copy of entry sorted by startSeconds; an entry with the same
-    // startSeconds is overwritten. false: invalid values, list full or no memory.
+    // Inserts a copy of entry sorted by startSeconds. false (list unchanged): invalid
+    // values, an entry with the same startSeconds exists, list full or no memory.
     bool put(const ScheduleEntry &entry);
     // The entry in force at the given second of the day: the last entry starting at
     // or before it, otherwise the last entry of the day (runs on past midnight).

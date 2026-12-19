@@ -58,16 +58,15 @@ TEST(EntryList, FindWrapsPastMidnight)
     EXPECT_EQ(list.find(8 * H - 1)->startSeconds, 20 * H);
 }
 
-TEST(EntryList, SameStartTimeOverwrites)
+TEST(EntryList, RejectsDuplicateStartTime)
 {
     EntryList list;
     fillDay(list);
-    ASSERT_TRUE(list.put(entry(12 * H, Behavior::POWER_OFF, 25)));
+    EXPECT_FALSE(list.put(entry(12 * H, Behavior::POWER_OFF, 25)));
     EXPECT_EQ(list.size(), 3u);
     const ScheduleEntry *e = list.find(12 * H);
-    EXPECT_EQ(e->behavior, Behavior::POWER_OFF);
-    EXPECT_FLOAT_EQ(e->threshold, 25);
-    EXPECT_EQ(list.find(20 * H)->startSeconds, 20 * H); // link behind it intact
+    EXPECT_EQ(e->behavior, Behavior::ON_DEMAND); // existing entry unchanged
+    EXPECT_FLOAT_EQ(e->threshold, 30);
 }
 
 TEST(EntryList, CallersNextIsIgnored)
@@ -105,16 +104,14 @@ TEST(EntryList, RejectsUnknownBehavior)
     EXPECT_EQ(list.size(), 0u);
 }
 
-TEST(EntryList, RejectsNewEntryWhenFullButStillOverwrites)
+TEST(EntryList, RejectsNewEntryWhenFull)
 {
     EntryList list;
     for (uint32_t i = 0; i < SCHEDULE_ENTRY_MAX; ++i)
         ASSERT_TRUE(list.put(entry(i * 60, Behavior::POWER_ON)));
     EXPECT_EQ(list.size(), SCHEDULE_ENTRY_MAX);
     EXPECT_FALSE(list.put(entry(23 * H, Behavior::POWER_ON)));
-    EXPECT_TRUE(list.put(entry(60, Behavior::POWER_OFF)));
     EXPECT_EQ(list.size(), SCHEDULE_ENTRY_MAX);
-    EXPECT_EQ(list.find(60)->behavior, Behavior::POWER_OFF);
 }
 
 TEST(EntryList, SwapExchangesContent)
