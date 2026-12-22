@@ -3,6 +3,10 @@
 #include <cmath>
 #include <new>
 #include <utility>
+#include <cstdio>
+#include <cinttypes>
+#include <cstdlib>
+#include <cstring>
 
 namespace
 {
@@ -20,6 +24,10 @@ namespace
             return true;
         }
         return false; // a value cast in from outside the three known ones
+    }
+    bool startsNumber(char c)
+    {
+        return (c >= '0' && c <= '9') || c == '-';
     }
 }
 
@@ -94,4 +102,65 @@ size_t EntryList::size() const
     for (const ScheduleEntry *e = head; e != nullptr; e = e->next)
         ++count;
     return count;
+}
+bool EntryList::toCsv(char *buffer, size_t len) const
+{
+    size_t pos = 0;
+    int written = snprintf(buffer + pos, len - pos, SCHEDULE_CSV_VERSION);
+    if (written < 0 || static_cast<size_t>(written) >= len - pos)
+        return false;
+    pos += written;
+    ScheduleEntry *entry = EntryList::head;
+    while (entry)
+    {
+        written = snprintf(buffer + pos, len - pos, "%" PRIu32 ",%c,%g\n", entry->startSeconds, behaviorToCode(entry->behavior), entry->threshold);
+        if (written < 0 || static_cast<size_t>(written) >= len - pos)
+            return false;
+        pos += written;
+        entry = entry->next;
+    }
+    return true;
+}
+bool EntryList::fromCsv(const char *csv)
+{
+    if(head)
+        return false;
+    if(strncmp(csv,SCHEDULE_CSV_VERSION,SCHEDULE_CSV_VERSION_LEN)!=0)
+        return false;
+    const char *pos = csv +SCHEDULE_CSV_VERSION_LEN;
+    while (*pos != '\0')
+    {
+        ScheduleEntry entry;
+        char *numberEnd;
+        //csv example "v1\n28000,D,20\n36000,D,30\n48000,I,0\n" (start second, behavior, threshold)
+        // column 1:s start second
+        if(!startsNumber(*pos))
+            return false;
+        unsigned long seconds = strtoul(pos, &numberEnd,10);
+        if(*numberEnd != ','|| seconds >= SECONDS_PER_DAY)
+            return false;
+        entry.startSeconds=seconds;
+        pos = numberEnd +1;
+
+        //column 2 behavior
+        if(!behaviorFromCode(*pos, entry.behavior) ||pos[1]!=',' )
+            return false;
+        pos +=2;
+
+        //column 3 threshold
+        if(!startsNumber(*pos))
+            return false;
+        entry.threshold = strtof(pos,&numberEnd);
+        if(*numberEnd != ',' && *numberEnd != '\n') //, for potential newer version, \n for EOF
+            return false;
+        if(!put(entry))
+            return false;
+
+        // skip colums added by newer versions by jumping to next line
+        pos = strchr(numberEnd, '\n');
+        if(!pos)
+            return false;
+        pos++;
+    }
+    return true;
 }

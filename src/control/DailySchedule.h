@@ -16,9 +16,41 @@ struct ScheduleEntry
     float threshold = 0;
     Behavior behavior = Behavior::POWER_OFF;
 };
+constexpr char behaviorToCode(ScheduleEntry::Behavior behavior)
+{
+    switch (behavior)
+    {
+    case ScheduleEntry::Behavior::POWER_ON:
+        return 'I';
+    case ScheduleEntry::Behavior::POWER_OFF:
+        return 'O';
+    case ScheduleEntry::Behavior::ON_DEMAND:
+        return 'D';
+    }
+    return '?';
+}
+constexpr bool behaviorFromCode(char code, ScheduleEntry::Behavior &behavior)
+{
+    switch (code)
+    {
+    case 'I':
+        behavior = ScheduleEntry::Behavior::POWER_ON;
+        return true;
+    case 'O':
+        behavior = ScheduleEntry::Behavior::POWER_OFF;
+        return true;
+    case 'D':
+        behavior = ScheduleEntry::Behavior::ON_DEMAND;
+        return true;
+    }
+    return false;
+}
 
-constexpr const size_t SCHEDULE_ENTRY_MAX = 100;
-constexpr const uint32_t SECONDS_PER_DAY = 86400;
+constexpr  size_t SCHEDULE_ENTRY_MAX = 100;
+constexpr  uint32_t SECONDS_PER_DAY = 86400;
+constexpr char SCHEDULE_CSV_VERSION[] = "v1\n";
+constexpr size_t SCHEDULE_CSV_VERSION_LEN = sizeof(SCHEDULE_CSV_VERSION)-1; //without \0
+constexpr size_t SCHEDULE_CSV_MAX = SCHEDULE_CSV_VERSION_LEN + SCHEDULE_ENTRY_MAX * 21 + 1;
 
 class EntryList
 {
@@ -38,6 +70,9 @@ public:
     // Exchanges the whole content of both lists (only the head pointers), cannot fail.
     void swap(EntryList &other);
     size_t size() const;
+
+    bool toCsv(char *buffer, size_t len) const;
+    bool fromCsv(const char *csv);
 
 private:
     ScheduleEntry *head = nullptr;
