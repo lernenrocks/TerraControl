@@ -119,6 +119,7 @@ EntityBase *ApDevice::recoverEntity(EntityType type, uint8_t idx)
     case EntityType::TEMPERATURE:
     case EntityType::UPTIME:
     case EntityType::RSSI:
+    case EntityType::SWITCH_CYCLES:
         return ApDeviceSensor::recover(ns, idx, type);
     default:
         return nullptr;
@@ -140,6 +141,7 @@ EntityBase *ApDevice::onboardEntity(JsonObjectConst data, uint8_t idx)
     case EntityType::TEMPERATURE:
     case EntityType::UPTIME:
     case EntityType::RSSI:
+    case EntityType::SWITCH_CYCLES:
         return ApDeviceSensor::onboard(ns, idx, type, data);
     default:
         return nullptr;

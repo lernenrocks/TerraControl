@@ -14,7 +14,8 @@ namespace ApDeviceTemplates
 {
     namespace Shelly
     {
-        // Shelly Plug S Gen3: one switch output with power metering
+        // Shelly Plug S Gen3: one switch output with power metering.
+        // Switch Cycles needs Shelly firmware 2.0.0 or newer, before that the value is invalid.
         inline constexpr char PLUG_S_GEN3[] = R"json({
   "type": "Shelly Gen2/3",
   "entities": [
@@ -23,7 +24,8 @@ namespace ApDeviceTemplates
     { "type": "Energy",             "name": "Energy 1",      "source": "switch:0/aenergy/total" },
     { "type": "Temperature",        "name": "Temperature 1", "source": "switch:0/temperature/tC" },
     { "type": "Uptime",             "name": "Uptime",        "source": "sys/uptime" },
-    { "type": "RSSI",               "name": "RSSI",          "source": "wifi/rssi" }
+    { "type": "RSSI",               "name": "RSSI",          "source": "wifi/rssi" },
+    { "type": "Switch Cycles",      "name": "Switch Cycles 1", "source": "switch:0/counts/switch_on" }
   ]
 })json";
     }

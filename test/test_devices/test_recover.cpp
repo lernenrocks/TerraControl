@@ -35,9 +35,10 @@ TEST_F(Recover, EverythingComesBack)
     device->getMac(mac, sizeof(mac));
     EXPECT_EQ(mac[0], 0x8c);
 
-    ASSERT_EQ(device->getEntityCount(), 6);
-    const char *names[] = {"Relay 1", "Power 1", "Energy 1", "Temperature 1", "Uptime", "RSSI"};
-    for (uint8_t i = 0; i < 6; i++)
+    ASSERT_EQ(device->getEntityCount(), 7);
+    const char *names[] = {"Relay 1", "Power 1", "Energy 1", "Temperature 1", "Uptime", "RSSI",
+                           "Switch Cycles 1"};
+    for (uint8_t i = 0; i < 7; i++)
     {
         ASSERT_NE(device->getEntity(i), nullptr) << "position " << int(i);
         device->getEntity(i)->getName(text, sizeof(text));
@@ -64,7 +65,7 @@ TEST_F(Recover, UnknownEntityTypeKeepsItsPosition)
     FakeNvs::setInt(NS0, "e2_type", 99);
     DevicePtr device = recover(0);
     ASSERT_NE(device, nullptr);
-    ASSERT_EQ(device->getEntityCount(), 6);
+    ASSERT_EQ(device->getEntityCount(), 7);
     EXPECT_EQ(device->getEntity(2), nullptr);
     EXPECT_EQ(device->getEntityType(2), EntityType::NONE);
     EXPECT_EQ(device->getEntityType(3), EntityType::TEMPERATURE);

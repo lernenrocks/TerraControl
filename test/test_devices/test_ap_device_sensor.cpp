@@ -56,6 +56,27 @@ TEST_F(Sensor, ShellyResponseFillsAllEntities)
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 5)), -40.0f);   // wifi/rssi
 }
 
+// Structure from the Shelly API documentation, not recorded from a device yet
+TEST_F(Sensor, SwitchCyclesNeedNewerFirmware)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    ApDeviceSensor *cycles = sensorAt(*plug, 6);
+    ASSERT_NE(cycles, nullptr);
+    float value = 0;
+
+    JsonDoc oldFirmware; // 1.7.x: no "counts", everything else keeps working
+    plug->applyResponse(parse(oldFirmware, PLUG_S_GEN3_STATUS), 1000);
+    EXPECT_FALSE(cycles->read(value, true));
+    EXPECT_TRUE(plug->isOnline());
+    EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 1)), 12.5f);
+
+    JsonDoc newFirmware;
+    plug->applyResponse(parse(newFirmware, R"({"switch:0": {"id": 0, "output": true,
+        "counts": {"on_time": 86400, "switch_on": 1234, "on_above_thr": 0}}})"), 2000);
+    EXPECT_FLOAT_EQ(valueOf(cycles), 1234.0f);
+}
+
 TEST_F(Sensor, MissingFieldOnThePathIsInvalid) // E33
 {
     ApDeviceSensor *sensor = single("Shelly Gen2/3", "switch:0/temperature/tC");
