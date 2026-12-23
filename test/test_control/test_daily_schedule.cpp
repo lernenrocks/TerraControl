@@ -208,3 +208,56 @@ TEST_F(DailyScheduleTest, OnDemandWithoutHysteresisDecidesNothing)
     EXPECT_EQ(schedule.decide(13 * H, 40.0f, true), DecisionResult::NO_HYSTERESIS);
     EXPECT_EQ(schedule.decide(9 * H, std::nullopt, false), DecisionResult::POWER_ON); // fixed entries still work
 }
+
+
+TEST_F(DailyScheduleTest, KnowsItsRelay)
+{
+    DailySchedule schedule(3, 1);
+    EXPECT_EQ(schedule.getRelayDeviceId(), 3);
+    EXPECT_EQ(schedule.getRelayEntityIdx(), 1);
+}
+
+TEST_F(DailyScheduleTest, NameAndMeasurementSurviveRestartUntilCleared)
+{
+    using Source = MeasurementRef::Source;
+    MeasurementRef remote;
+    remote.source = Source::REMOTE;
+    remote.remoteDeviceId = 5;
+    remote.remoteEntityIdx = 1;
+    {
+        DailySchedule schedule(3, 0);
+        EXPECT_STREQ(schedule.getName(), "");
+        EXPECT_EQ(schedule.getMeasurement().source, Source::NONE);
+        ASSERT_TRUE(schedule.setName("Winterbetrieb"));
+        ASSERT_TRUE(schedule.setMeasurement(remote));
+    }
+    DailySchedule restarted(3, 0);
+    ASSERT_TRUE(restarted.load()); // no entries stored, the rest is loaded anyway
+    EXPECT_STREQ(restarted.getName(), "Winterbetrieb");
+    EXPECT_EQ(restarted.getMeasurement().source, Source::REMOTE);
+    EXPECT_EQ(restarted.getMeasurement().remoteDeviceId, 5);
+    EXPECT_EQ(restarted.getMeasurement().remoteEntityIdx, 1);
+
+    ASSERT_TRUE(restarted.clear());
+    EXPECT_STREQ(restarted.getName(), "");
+    EXPECT_EQ(restarted.getMeasurement().source, Source::NONE);
+}
+
+TEST_F(DailyScheduleTest, RejectedNameOrFailedWriteChangesNothing)
+{
+    using Source = MeasurementRef::Source;
+    MeasurementRef local;
+    local.source = Source::LOCAL;
+    local.localSensorId = 2;
+    DailySchedule schedule(3, 0);
+    ASSERT_TRUE(schedule.setName("Winterbetrieb"));
+    ASSERT_TRUE(schedule.setMeasurement(local));
+    EXPECT_FALSE(schedule.setName(nullptr));
+    EXPECT_FALSE(schedule.setName("12345678901234567890123456789012")); // 32 characters
+    FakeNvs::failWrites = true;
+    EXPECT_FALSE(schedule.setName("Summer"));
+    EXPECT_FALSE(schedule.setMeasurement(MeasurementRef()));
+    EXPECT_STREQ(schedule.getName(), "Winterbetrieb");
+    EXPECT_EQ(schedule.getMeasurement().source, Source::LOCAL);
+    EXPECT_EQ(schedule.getMeasurement().localSensorId, 2);
+}
