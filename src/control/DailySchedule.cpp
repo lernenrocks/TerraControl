@@ -1,166 +1,115 @@
-#include "control/DailySchedule.h"
-
 #include <cmath>
-#include <new>
-#include <utility>
 #include <cstdio>
-#include <cinttypes>
-#include <cstdlib>
-#include <cstring>
+#include "control/DailySchedule.h"
+#include "common/Logger.h"
 
 namespace
 {
-    bool isValid(const ScheduleEntry &entry)
+    bool isValidHysteresis(float value)
     {
-        if (entry.startSeconds >= SECONDS_PER_DAY)
-            return false;
-        if (!std::isfinite(entry.threshold))
-            return false;
-        switch (entry.behavior)
-        {
-        case ScheduleEntry::Behavior::POWER_ON:
-        case ScheduleEntry::Behavior::POWER_OFF:
-        case ScheduleEntry::Behavior::ON_DEMAND:
-            return true;
-        }
-        return false; // a value cast in from outside the three known ones
-    }
-    bool startsNumber(char c)
-    {
-        return (c >= '0' && c <= '9') || c == '-';
+        return std::isfinite(value) && value > 0;
     }
 }
-
-EntryList::~EntryList()
+DailySchedule::DailySchedule(uint8_t deviceId, uint8_t entityIdx)
 {
-    ScheduleEntry *cur = head;
-    while (cur != nullptr)
-    {
-        ScheduleEntry *next = cur->next; // read before delete, the node is gone afterwards
-        delete cur;
-        cur = next;
-    }
+    snprintf(_nvsNamespace, sizeof(_nvsNamespace), "sched_%u_%u", deviceId, entityIdx);
 }
 
-bool EntryList::put(const ScheduleEntry &entry)
+bool DailySchedule::load()
 {
-    if (!isValid(entry))
-        return false;
-
-    // Find the insertion point: cur is the first entry starting at or after entry,
-    // prev the one before it (nullptr = insert at the front).
-    ScheduleEntry *prev = nullptr;
-    ScheduleEntry *cur = head;
-    while (cur != nullptr && cur->startSeconds < entry.startSeconds)
+    char csv[SCHEDULE_CSV_MAX] = {};
     {
-        prev = cur;
-        cur = cur->next;
+        NvsStorage::Session session(_nvsNamespace, true);
+        float hysteresis = 0;
+        if (NvsStorage::readFloat(CONFIG_KEY_SCHEDULE_HYSTERESIS, hysteresis) && isValidHysteresis(hysteresis))
+            _hysteresis = hysteresis;
+        NvsStorage::readBool(CONFIG_KEY_SCHEDULE_ACTIVE_ABOVE, _activeAbove);
+        if (!NvsStorage::hasKey(CONFIG_KEY_SCHEDULE_ENTRIES))
+            return true; // empty list
+        NvsStorage::readString(CONFIG_KEY_SCHEDULE_ENTRIES, csv, sizeof(csv));
     }
-
-    // Same start time: rejected, the list stays unchanged. The readers always fill a
-    // new, empty list, so a duplicate can only come from faulty input.
-    if (cur != nullptr && cur->startSeconds == entry.startSeconds)
+    EntryList loadedList;
+    if(!loadedList.fromCsv(csv))
+    {
+        char msg[64]={};
+        snprintf(msg,sizeof(msg),"%s: stored entries damaged",_nvsNamespace);
+        Logger::log(Logger::ErrorLevel::ERROR,msg);
         return false;
-
-    if (size() >= SCHEDULE_ENTRY_MAX)
-        return false;
-
-    ScheduleEntry *node = new (std::nothrow) ScheduleEntry(entry); // copies all fields, next included
-    if (node == nullptr)
-        return false;
-
-    node->next = cur; // never keep the caller's next
-    if (prev != nullptr)
-        prev->next = node;
-    else
-        head = node;
+    }
+    _entries.swap(loadedList);
     return true;
 }
 
-const ScheduleEntry *EntryList::find(uint32_t seconds) const
+bool DailySchedule::clear()
 {
-    const ScheduleEntry *match = nullptr; // last entry with startSeconds <= seconds
-    const ScheduleEntry *last = nullptr;  // last entry of the day
-    // Walks the whole list: last is needed for the wrap past midnight even after match is found.
-    for (const ScheduleEntry *e = head; e != nullptr; e = e->next)
     {
-        last = e;
-        if (e->startSeconds <= seconds)
-            match = e;
-    }
-    return match != nullptr ? match : last;
-}
-
-void EntryList::swap(EntryList &other)
-{
-    std::swap(head, other.head);
-}
-
-size_t EntryList::size() const
-{
-    size_t count = 0;
-    for (const ScheduleEntry *e = head; e != nullptr; e = e->next)
-        ++count;
-    return count;
-}
-bool EntryList::toCsv(char *buffer, size_t len) const
-{
-    size_t pos = 0;
-    int written = snprintf(buffer + pos, len - pos, SCHEDULE_CSV_VERSION);
-    if (written < 0 || static_cast<size_t>(written) >= len - pos)
-        return false;
-    pos += written;
-    ScheduleEntry *entry = EntryList::head;
-    while (entry)
-    {
-        written = snprintf(buffer + pos, len - pos, "%" PRIu32 ",%c,%g\n", entry->startSeconds, behaviorToCode(entry->behavior), entry->threshold);
-        if (written < 0 || static_cast<size_t>(written) >= len - pos)
+        NvsStorage::Session session(_nvsNamespace,false);
+        if(!NvsStorage::clearNamespace())
             return false;
-        pos += written;
-        entry = entry->next;
     }
+    EntryList empty;
+    _entries.swap(empty);
+    _hysteresis=0.0f;
+    _activeAbove=false;
     return true;
 }
-bool EntryList::fromCsv(const char *csv)
+
+DailySchedule::DecisionResult DailySchedule::decide(uint32_t seconds, std::optional<float> value, bool desiredOn)const
 {
-    if(head)
+    const ScheduleEntry *entry = _entries.find(seconds);
+    if(entry == nullptr)
+        return DecisionResult::NO_ENTRY;
+    if(entry->behavior==ScheduleEntry::Behavior::POWER_ON)
+    return DecisionResult::POWER_ON;
+    if(entry->behavior==ScheduleEntry::Behavior::POWER_OFF)
+    return DecisionResult::POWER_OFF;
+
+    //ON_DEMAND from here on
+    if(!isValidHysteresis(_hysteresis))
+        return DecisionResult::NO_HYSTERESIS;
+    if(!value.has_value() || !std::isfinite(*value))
+        return DecisionResult::NO_VALUE;
+    if(*value >=entry->threshold)
+        return _activeAbove ? DecisionResult::POWER_ON : DecisionResult::POWER_OFF;
+    if(*value<entry->threshold-_hysteresis)
+        return _activeAbove ? DecisionResult::POWER_OFF : DecisionResult::POWER_ON;
+
+    //between threshold and hysteresis: keep current state
+    return desiredOn ? DecisionResult::POWER_ON : DecisionResult::POWER_OFF;
+}
+bool DailySchedule::setNewSchedule(EntryList &entries)
+{
+    char csv[SCHEDULE_CSV_MAX] = {};
+    if (!entries.toCsv(csv, sizeof(csv)))
         return false;
-    if(strncmp(csv,SCHEDULE_CSV_VERSION,SCHEDULE_CSV_VERSION_LEN)!=0)
+
+    NvsStorage::Session session(_nvsNamespace, false);
+    if (!NvsStorage::writeString(CONFIG_KEY_SCHEDULE_ENTRIES, csv))
         return false;
-    const char *pos = csv +SCHEDULE_CSV_VERSION_LEN;
-    while (*pos != '\0')
-    {
-        ScheduleEntry entry;
-        char *numberEnd;
-        //csv example "v1\n28000,D,20\n36000,D,30\n48000,I,0\n" (start second, behavior, threshold)
-        // column 1:s start second
-        if(!startsNumber(*pos))
-            return false;
-        unsigned long seconds = strtoul(pos, &numberEnd,10);
-        if(*numberEnd != ','|| seconds >= SECONDS_PER_DAY)
-            return false;
-        entry.startSeconds=seconds;
-        pos = numberEnd +1;
-
-        //column 2 behavior
-        if(!behaviorFromCode(*pos, entry.behavior) ||pos[1]!=',' )
-            return false;
-        pos +=2;
-
-        //column 3 threshold
-        if(!startsNumber(*pos))
-            return false;
-        entry.threshold = strtof(pos,&numberEnd);
-        if(*numberEnd != ',' && *numberEnd != '\n') //, for potential newer version, \n for EOF
-            return false;
-        if(!put(entry))
-            return false;
-
-        // skip colums added by newer versions by jumping to next line
-        pos = strchr(numberEnd, '\n');
-        if(!pos)
-            return false;
-        pos++;
-    }
+    _entries.swap(entries);
     return true;
 }
+
+bool DailySchedule::setHysteresis(float hysteresis)
+{
+    if (!isValidHysteresis(hysteresis))
+        return false;
+
+    NvsStorage::Session session(_nvsNamespace, false);
+    if (!NvsStorage::writeFloat(CONFIG_KEY_SCHEDULE_HYSTERESIS, hysteresis))
+        return false;
+    _hysteresis = hysteresis;
+    return true;
+}
+
+bool DailySchedule::setActiveAbove(bool activeAbove)
+{
+    NvsStorage::Session session(_nvsNamespace, false);
+    if (!NvsStorage::writeBool(CONFIG_KEY_SCHEDULE_ACTIVE_ABOVE, activeAbove))
+        return false;
+    _activeAbove = activeAbove;
+    return true;
+}
+
+float DailySchedule::getHysteresis() const { return _hysteresis; }
+bool DailySchedule::getActiveAbove() const { return _activeAbove; }

@@ -1,79 +1,46 @@
 #pragma once
 
 #include <cstdint>
-#include <cstddef>
+#include <optional>
 
-struct ScheduleEntry
-{
-    enum class Behavior : uint8_t
-    {
-        POWER_ON,
-        POWER_OFF,
-        ON_DEMAND
-    };
-    ScheduleEntry *next = nullptr;
-    uint32_t startSeconds = 0;
-    float threshold = 0;
-    Behavior behavior = Behavior::POWER_OFF;
-};
-constexpr char behaviorToCode(ScheduleEntry::Behavior behavior)
-{
-    switch (behavior)
-    {
-    case ScheduleEntry::Behavior::POWER_ON:
-        return 'I';
-    case ScheduleEntry::Behavior::POWER_OFF:
-        return 'O';
-    case ScheduleEntry::Behavior::ON_DEMAND:
-        return 'D';
-    }
-    return '?';
-}
-constexpr bool behaviorFromCode(char code, ScheduleEntry::Behavior &behavior)
-{
-    switch (code)
-    {
-    case 'I':
-        behavior = ScheduleEntry::Behavior::POWER_ON;
-        return true;
-    case 'O':
-        behavior = ScheduleEntry::Behavior::POWER_OFF;
-        return true;
-    case 'D':
-        behavior = ScheduleEntry::Behavior::ON_DEMAND;
-        return true;
-    }
-    return false;
-}
+#include "control/EntryList.h"
+#include "storage/NvsStorage.h"
 
-constexpr  size_t SCHEDULE_ENTRY_MAX = 100;
-constexpr  uint32_t SECONDS_PER_DAY = 86400;
-constexpr char SCHEDULE_CSV_VERSION[] = "v1\n";
-constexpr size_t SCHEDULE_CSV_VERSION_LEN = sizeof(SCHEDULE_CSV_VERSION)-1; //without \0
-constexpr size_t SCHEDULE_CSV_MAX = SCHEDULE_CSV_VERSION_LEN + SCHEDULE_ENTRY_MAX * 21 + 1;
+constexpr char CONFIG_KEY_SCHEDULE_ENTRIES[] = "entries";
+constexpr char CONFIG_KEY_SCHEDULE_HYSTERESIS[] = "hysteresis";
+constexpr char CONFIG_KEY_SCHEDULE_ACTIVE_ABOVE[] = "activeAbove";
 
-class EntryList
+class DailySchedule
 {
 public:
-    EntryList() = default;
-    ~EntryList(); // frees every node
-    EntryList(const EntryList &) = delete;
-    EntryList &operator=(const EntryList &) = delete;
+    enum class DecisionResult : uint8_t
+    {
+        // no decision, the failsafe runs out:
+        NO_ENTRY,      // list is empty
+        NO_HYSTERESIS, // not set yet, the user has to choose one
+        NO_VALUE,      // measurement invalid or too old
+        // decision:
+        POWER_ON,
+        POWER_OFF
+    };
+    DailySchedule(uint8_t deviceId, uint8_t entityIdx);
+    bool load();
+    bool clear();
 
-    // Inserts a copy of entry sorted by startSeconds. false (list unchanged): invalid
-    // values, an entry with the same startSeconds exists, list full or no memory.
-    bool put(const ScheduleEntry &entry);
-    // The entry in force at the given second of the day: the last entry starting at
-    // or before it, otherwise the last entry of the day (runs on past midnight).
-    // nullptr: list empty.
-    const ScheduleEntry *find(uint32_t seconds) const;
-    // Exchanges the whole content of both lists (only the head pointers), cannot fail.
-    void swap(EntryList &other);
-    size_t size() const;
+    // std::optional instead of bool + reference: missing measurement is a regular case
+    //(sensor failed or value too old)
+    DecisionResult decide(uint32_t seconds, std::optional<float> value, bool desiredOn) const;
 
-    bool toCsv(char *buffer, size_t len) const;
-    bool fromCsv(const char *csv);
+    bool setNewSchedule(EntryList &entries);
+    bool setHysteresis(float hysteresis);
+    bool setActiveAbove(bool activeAbove);
+
+    float getHysteresis() const;
+    bool getActiveAbove() const;
 
 private:
-    ScheduleEntry *head = nullptr;
+    char _nvsNamespace[NvsStorage::NVS_KEY_LEN] = {};
+    EntryList _entries;
+    float _hysteresis = 0;
+    bool _activeAbove = false;
 };

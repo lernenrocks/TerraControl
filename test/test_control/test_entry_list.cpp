@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <vector>
-#include "control/DailySchedule.h"
+#include "control/EntryList.h"
 
 namespace
 {
