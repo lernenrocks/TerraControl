@@ -46,7 +46,7 @@ constexpr bool behaviorFromCode(char code, ScheduleEntry::Behavior &behavior)
     return false;
 }
 
-constexpr  size_t SCHEDULE_ENTRY_MAX = 100;
+constexpr  size_t SCHEDULE_ENTRY_MAX = 50;  // RAM: 32 bytes per entry on the heap, 40 full lists have to fit next to WiFi
 constexpr  uint32_t SECONDS_PER_DAY = 86400;
 constexpr char SCHEDULE_CSV_VERSION[] = "v1\n";
 constexpr size_t SCHEDULE_CSV_VERSION_LEN = sizeof(SCHEDULE_CSV_VERSION)-1; //without \0
