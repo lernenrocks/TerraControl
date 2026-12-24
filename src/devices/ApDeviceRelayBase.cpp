@@ -63,7 +63,12 @@ bool ApDeviceRelayBase::write(JsonObjectConst data)
 
 bool ApDeviceRelayBase::getActualOn() const { return _actualOn; }
 bool ApDeviceRelayBase::getDesiredOn() const { return _desiredOn; }
-void ApDeviceRelayBase::setDesiredOn(bool on) { _desiredOn = on; }
+void ApDeviceRelayBase::setDesiredOn(bool on)
+{
+    if (on != _desiredOn)
+        _lastSwitchSent = 0; // new decision: the retry pause of the old one does not apply
+    _desiredOn = on;
+}
 
 RelayMode ApDeviceRelayBase::getMode() const { return _mode; }
 bool ApDeviceRelayBase::setMode(RelayMode mode)

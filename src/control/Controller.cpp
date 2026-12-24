@@ -42,8 +42,9 @@ namespace
         }
     }
 
-    // Only the change of desiredOn: call it before setDesiredOn()
-    void logDecision(uint8_t deviceId, const ApDeviceRelayBase &relay, bool on, std::optional<float> value)
+    // Only the change of desiredOn: call it before setDesiredOn().
+    // held: the schedule wants the opposite, the minimum time is still running
+    void logDecision(uint8_t deviceId, const ApDeviceRelayBase &relay, bool on, bool held, std::optional<float> value)
     {
         if (on == relay.getDesiredOn())
             return;
@@ -52,9 +53,9 @@ namespace
         char measured[24] = {}; // stays empty without a measurement
         if (value)
             snprintf(measured, sizeof(measured), ", value %.1f", *value);
-        char msg[96] = {};
-        snprintf(msg, sizeof(msg), "apDev_%u %s: switch %s (%s%s)", deviceId, name, on ? "on" : "off",
-                 relayModeToString(relay.getMode()), measured);
+        char msg[128] = {};
+        snprintf(msg, sizeof(msg), "apDev_%u %s: %s %s (%s%s)", deviceId, name, held ? "minimum time running, stays" : "switch",
+                 on ? "on" : "off", relayModeToString(relay.getMode()), measured);
         Logger::log(Logger::ErrorLevel::MESSAGE, msg);
     }
 
@@ -114,14 +115,14 @@ namespace Controller
                 {
                 case RelayMode::FORCED_ON:
                 {
-                    logDecision(id, *relay, true, std::nullopt);
+                    logDecision(id, *relay, true, false, std::nullopt);
                     relay->setDesiredOn(true);
                     relay->setLastDecision(now);
                     break;
                 }
                 case RelayMode::FORCED_OFF:
                 {
-                    logDecision(id, *relay, false, std::nullopt);
+                    logDecision(id, *relay, false, false, std::nullopt);
                     relay->setDesiredOn(false);
                     relay->setLastDecision(now);
                     break;
@@ -136,9 +137,10 @@ namespace Controller
                     if (result != DailySchedule::DecisionResult::POWER_ON && result != DailySchedule::DecisionResult::POWER_OFF)
                         break;
                     bool on = result == DailySchedule::DecisionResult::POWER_ON;
-                    if (on != relay->getActualOn() && !relay->isMinTimeOver(now))
+                    const bool held = on != relay->getActualOn() && !relay->isMinTimeOver(now);
+                    if (held)
                         on = relay->getActualOn(); // minimum time still running: keep the state
-                    logDecision(id, *relay, on, value);
+                    logDecision(id, *relay, on, held, value);
                     relay->setDesiredOn(on);
                     relay->setLastDecision(now);
                     break;

@@ -555,7 +555,7 @@ TEST_F(ControllerMinTimes, PauseSurvivesTheMillisOverflow)
     run(30);
     ASSERT_FALSE(plugOn);
     cold();
-    EXPECT_NEAR(run(120), 36, 2); // off went out 10 s after on (RETRY_PAUSE_MS), then 60 s
+    EXPECT_NEAR(run(120), 31, 2);
 }
 
 TEST_F(ControllerMinTimes, OfflineDeviceIsTriedOnlyEveryRetryInterval)
@@ -619,4 +619,51 @@ TEST_F(ControllerMinTimes, LogShowsADropByFailsafe) // effect without a decision
     run(60);
     EXPECT_EQ(countLog("apDev_1 Relay 1: relay is off"), 1);
     EXPECT_EQ(countLog("apDev_1 Relay 1: switch"), 0);
+}
+
+// Sensor back during the pause after a drop: it is cold, but the relay has to stay off for now
+TEST_F(ControllerMinTimes, LogNamesTheRunningMinimumTime)
+{
+    minTimes(0, 60, 30);
+    cold();
+    run(5);
+    FakeSensors::values.clear();
+    for (int i = 0; i < 60 && plugOn; i++)
+        run(1);
+    ASSERT_FALSE(plugOn);
+    run(2);
+    FakeArduino::serialOutput.clear();
+    cold();
+    run(20);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: minimum time running, stays off (AUTO, value 20.0)"), 1);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: switch"), 0);
+    run(60);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: switch on (AUTO, value 20.0)"), 1);
+    EXPECT_EQ(countLog("minimum time running"), 1);
+}
+
+// Off must not wait for the retry pause of the last renewal
+TEST_F(ControllerMinTimes, NewDecisionGoesOutAtOnce)
+{
+    int worst = 0;
+    minTimes(0, 0, 30);
+    for (int offset = 0; offset < 15; offset++) // every position within the renewal interval
+    {
+        cold();
+        run(40 + offset);
+        ASSERT_TRUE(plugOn);
+        hot();
+        worst = std::max(worst, run(30));
+        ASSERT_FALSE(plugOn);
+        run(20);
+    }
+    EXPECT_LE(worst, 2);
+}
+TEST_F(ControllerMinTimes, ManualChangeRightAfterSwitchingGoesOutAtOnce)
+{
+    mode(RelayMode::FORCED_ON);
+    run(3);
+    ASSERT_TRUE(plugOn);
+    mode(RelayMode::FORCED_OFF);
+    EXPECT_LE(run(30), 2);
 }
