@@ -56,11 +56,12 @@ namespace
                 const int status = DigestAuth::digestAuthRequest(ip, requests[i].uri, user, password, client);
                 sent[i] = status == 200; // Http status 200 is ok
                 client.stop();
-                // TEST ONLY: every switch request with its result - in operation this would write
-                // one line per relay every failsafe/2 (renewal); decide with the NOR logging (step 7)
-                char msg[REQUEST_URI_LEN + 32] = {};
-                snprintf(msg, sizeof(msg), "dev %u switch %s -> %d", id, requests[i].uri, status);
-                Logger::log(sent[i] ? Logger::ErrorLevel::MESSAGE : Logger::ErrorLevel::WARN, msg);
+                if (!sent[i]) // success shows up as "relay is on/off", see markSwitchState()
+                {
+                    char msg[REQUEST_URI_LEN + 32] = {};
+                    snprintf(msg, sizeof(msg), "apDev_%u switch %s failed: %d", id, requests[i].uri, status);
+                    Logger::log(Logger::ErrorLevel::WARN, msg);
+                }
             }
             if (count > 0)
                 vTaskDelay(pdMS_TO_TICKS(50));

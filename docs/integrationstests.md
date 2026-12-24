@@ -23,6 +23,11 @@ for parameters and expected behaviour).
 | 10 | DHT22 rule (proof of concept) | lamp off above 30 °C, on again below 28 °C, nothing switched in between | ✅ |
 | 11 | No crash after >5 min | longest run ~25 min without restart | ✅ |
 
+Log since 2026-12-24 (rows 3-6 and 9 show the older lines): only changes are logged. `switch on/off (<mode>)`
+is the decision, `relay is on/off` the state reported by the plug. Successful switch requests and renewals
+are silent, failed ones are a `[WARN]` with the HTTP status. A relay dropping by its own timer shows as
+`relay is off` without a `switch off` before it.
+
 Measured: JSON document 1565 of 6144 bytes (Plug S), worker stack 3368 bytes left of 14336. After a
 MainUnit restart the plugs need ~30 s to reconnect to the access point.
 

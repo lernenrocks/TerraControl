@@ -17,19 +17,19 @@
  * Parameters
  *   device 0, entity position 0, failsafe 30 s (set in prepareRelay(), mode AUTO at boot)
  *   renewal every failsafe/2 = 15 s, controller tick 1 s, decision valid for 10 s
- *   times are millis() since boot; a log line with the HTTP status for every switch request
+ *   times are millis() since boot; the log shows changes only, plus [WARN] for a failed request
  *
  * Expected behaviour (check in the log and on the load)
  *     0 s  AUTO        nothing is switched, devices come online (~30 s after a MainUnit
  *                      restart, the Shellys have to reconnect to the AP)
- *    30 s  FORCED_ON   "switch ...on=true&toggle_after=30 -> 200", actual=on
- *  30-120 s            stays on for 90 s although the failsafe is 30 s: one renewal
- *                      ("switch ...on=true") about every 15 s  -> renewal restarts the timer
- *   120 s  FORCED_OFF  "switch ...on=false -> 200", actual=off
+ *    30 s  FORCED_ON   "switch on (FORCED_ON)", then "relay is on"
+ *  30-120 s            stays on for 90 s although the failsafe is 30 s: the
+ *                      renewal every 15 s restarts the timer. "relay is off" here = test failed
+ *   120 s  FORCED_OFF  "switch off (FORCED_OFF)", then "relay is off"
  *   150 s  FORCED_ON   on again
  *   170 s  AUTO        no decision any more (as with a failed sensor): after 10 s no renewal,
  *                      the relay drops by itself within 30 s of the last renewal (~200 s)
- *                      WITHOUT an "on=false" request in the log; actual=off, desired stays on
+ *                      "relay is off" WITHOUT a "switch off" line before it
  *  >200 s              stays off, nothing switches on again
  *
  * The relay must not have a schedule, only then AUTO really means "no decision".

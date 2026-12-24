@@ -42,6 +42,22 @@ namespace
         }
     }
 
+    // Only the change of desiredOn: call it before setDesiredOn()
+    void logDecision(uint8_t deviceId, const ApDeviceRelayBase &relay, bool on, std::optional<float> value)
+    {
+        if (on == relay.getDesiredOn())
+            return;
+        char name[ENTITY_NAME_LEN] = {};
+        relay.getName(name, sizeof(name));
+        char measured[24] = {}; // stays empty without a measurement
+        if (value)
+            snprintf(measured, sizeof(measured), ", value %.1f", *value);
+        char msg[96] = {};
+        snprintf(msg, sizeof(msg), "apDev_%u %s: switch %s (%s%s)", deviceId, name, on ? "on" : "off",
+                 relayModeToString(relay.getMode()), measured);
+        Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+    }
+
     std::optional<float> readMeasurement(const ApDeviceRegistry::Lock &lock, const MeasurementRef &ref, unsigned long now)
     {
         float value = 0.0f;
@@ -98,12 +114,14 @@ namespace Controller
                 {
                 case RelayMode::FORCED_ON:
                 {
+                    logDecision(id, *relay, true, std::nullopt);
                     relay->setDesiredOn(true);
                     relay->setLastDecision(now);
                     break;
                 }
                 case RelayMode::FORCED_OFF:
                 {
+                    logDecision(id, *relay, false, std::nullopt);
                     relay->setDesiredOn(false);
                     relay->setLastDecision(now);
                     break;
@@ -120,6 +138,7 @@ namespace Controller
                     bool on = result == DailySchedule::DecisionResult::POWER_ON;
                     if (on != relay->getActualOn() && !relay->isMinTimeOver(now))
                         on = relay->getActualOn(); // minimum time still running: keep the state
+                    logDecision(id, *relay, on, value);
                     relay->setDesiredOn(on);
                     relay->setLastDecision(now);
                     break;

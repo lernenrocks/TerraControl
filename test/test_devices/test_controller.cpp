@@ -580,3 +580,43 @@ TEST_F(ControllerMinTimes, DropWhileOfflineStartsThePause)
     reachable = true;
     EXPECT_GT(run(700), 500) << "switched on again without the pause";
 }
+
+namespace
+{
+    int countLog(const char *text)
+    {
+        int n = 0;
+        for (size_t pos = FakeArduino::serialOutput.find(text); pos != std::string::npos; pos = FakeArduino::serialOutput.find(text, pos + 1))
+            n++;
+        return n;
+    }
+}
+
+TEST_F(ControllerMinTimes, LogsDecisionAndEffectOnlyOnChange)
+{
+    minTimes(0, 60, 30);
+    FakeArduino::serialOutput.clear();
+    cold();
+    run(100); // several renewals
+    EXPECT_EQ(countLog("apDev_1 Relay 1: switch on (AUTO, value 20.0)"), 1);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: relay is on"), 1);
+    hot();
+    run(20);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: switch off (AUTO, value 35.0)"), 1);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: relay is off"), 1);
+    mode(RelayMode::FORCED_ON);
+    run(5);
+    EXPECT_EQ(countLog("switch on (FORCED_ON)"), 1);
+}
+
+TEST_F(ControllerMinTimes, LogShowsADropByFailsafe) // effect without a decision
+{
+    minTimes(0, 60, 30);
+    cold();
+    run(5);
+    FakeArduino::serialOutput.clear();
+    FakeSensors::values.clear();
+    run(60);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: relay is off"), 1);
+    EXPECT_EQ(countLog("apDev_1 Relay 1: switch"), 0);
+}

@@ -154,9 +154,16 @@ void *ApDeviceRelayBase::getCapability(Capability c)
 }
 void ApDeviceRelayBase::markSwitchState(bool on)
 {
-    if (on != _actualOn)
-        _lastChange = millis();
+    if (on == _actualOn)
+        return;
     _actualOn = on;
+    _lastChange = millis();
+
+    char name[ENTITY_NAME_LEN] = {};
+    getName(name, sizeof(name));
+    char msg[80] = {};
+    snprintf(msg, sizeof(msg), "%s %s: relay is %s", nvsNamespace(), name, on ? "on" : "off");
+    Logger::log(Logger::ErrorLevel::MESSAGE, msg);
 }
 
 bool ApDeviceRelayBase::isMinTimeOver(unsigned long now) const
