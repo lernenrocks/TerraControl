@@ -39,6 +39,8 @@ bool ApDeviceRelayBase::load()
     _outputIdx = static_cast<uint8_t>(value);
     loadFailsafe();
     loadMode();
+    _minOnSeconds = loadMinSeconds(CONFIG_KEY_MIN_ON,DEFAULT_MIN_ON_SEC);
+    _minOffSeconds = loadMinSeconds(CONFIG_KEY_MIN_OFF,DEFAULT_MIN_OFF_SEC);
     return true;
 }
 bool ApDeviceRelayBase::write(JsonObjectConst data)
@@ -93,6 +95,22 @@ bool ApDeviceRelayBase::setFailsafeSeconds(int seconds)
     if (!NvsStorage::writeInt(key, seconds))
         return false;
     _failsafeSeconds = seconds;
+    return true;
+}
+int ApDeviceRelayBase::getMinOnSeconds() const { return _minOnSeconds; }
+bool ApDeviceRelayBase::setMinOnSeconds(int seconds)
+{
+    if (!storeMinSeconds(CONFIG_KEY_MIN_ON, seconds))
+        return false;
+    _minOnSeconds = seconds;
+    return true;
+}
+int ApDeviceRelayBase::getMinOffSeconds() const { return _minOffSeconds; }
+bool ApDeviceRelayBase::setMinOffSeconds(int seconds)
+{
+    if (!storeMinSeconds(CONFIG_KEY_MIN_OFF, seconds))
+        return false;
+    _minOffSeconds = seconds;
     return true;
 }
 
@@ -171,4 +189,29 @@ void ApDeviceRelayBase::loadMode()
     // stored by a firmware that knows more modes - never guess, let the user see it
     _mode = RelayMode::NOT_IN_LIST;
     Logger::log(Logger::ErrorLevel::WARN, "stored relay mode not supported by this firmware");
+}
+
+int ApDeviceRelayBase::loadMinSeconds(const char *keyName, int defaultSeconds)
+{
+    char key[NvsStorage::NVS_KEY_LEN] = {};
+    nvsKey(keyName, key, sizeof(key));
+    int seconds = 0;
+    NvsStorage::Session session(EntityBase::nvsNamespace(), true);
+    if (!NvsStorage::readInt(key, seconds))
+        return defaultSeconds; // not set by the user
+    if (seconds < 0)
+    {
+        Logger::log(Logger::ErrorLevel::WARN, "stored minimum time invalid, default used");
+        return defaultSeconds;
+    }
+    return seconds;
+}
+bool ApDeviceRelayBase::storeMinSeconds(const char *keyName, int seconds)
+{
+    if (seconds < 0) // 0 = no minimum
+        return false;
+    char key[NvsStorage::NVS_KEY_LEN] = {};
+    nvsKey(keyName, key, sizeof(key));
+    NvsStorage::Session session(EntityBase::nvsNamespace(), false);
+    return NvsStorage::writeInt(key, seconds);
 }
