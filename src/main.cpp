@@ -6,7 +6,7 @@
  * log every 10 s) sits in its own functions, commented out separately for tests.
  *
  * "TEST ONLY": the hardware test sequence (-D HW_TEST_SEQUENCE, mandatory for every new relay
- * type). "PROOF OF CONCEPT": the hardcoded DHT22 rule, replaced by the switching rules.
+ * type).
  * Devices and AP credentials come from the NVS (onboarded before; wizard follows later).
  */
 
@@ -34,7 +34,6 @@ namespace
 {
     constexpr unsigned long STATUS_LOG_MS = 10000;
     constexpr size_t STATUS_LINE_LEN = 512; // one line per device, a power strip needs the room
-    constexpr uint8_t POC_SENSOR_ID = 2;    // PROOF OF CONCEPT: DHT22 #1 (GPIO 25) temperature (SensorManager id)
 
     // appends formatted text to a fixed buffer, never writes past its end (truncates instead)
     void appendf(char *buffer, size_t len, const char *format, ...)
@@ -100,8 +99,7 @@ namespace
      *                      WITHOUT an "on=false" request in the log; actual=off, desired stays on
      *  >200 s              stays off, nothing switches on again
      *
-     * The DHT22 proof of concept is switched off while HW_TEST_SEQUENCE is set (runController()),
-     * so AUTO really means "no decision".
+     * The relay must not have a schedule, only then AUTO really means "no decision".
      */
     struct TestStep
     {
@@ -170,22 +168,13 @@ namespace
         }
     }
 
-    // Controller tick every TICK_MS: PoC temperature, decision.
+    // Controller tick every TICK_MS.
     void runController(unsigned long now)
     {
         static unsigned long lastTick = 0;
         if (now - lastTick < Controller::TICK_MS)
             return;
         lastTick = now;
-        // PROOF OF CONCEPT: DHT22 #1 temperature for the hardcoded rule in the controller
-        float temperature = 0.0f;
-        bool temperatureValid = SensorManager::readSensor(temperature, false, POC_SENSOR_ID, now);
-#ifdef HW_TEST_SEQUENCE
-        // TEST ONLY: no temperature rule during the relay test - in AUTO the controller then
-        // decides nothing, exactly the "failed sensor" case the sequence checks after 170 s
-        temperatureValid = false;
-#endif
-        Controller::setPocTemperature(temperature, temperatureValid);
         Controller::update(now);
     }
 
