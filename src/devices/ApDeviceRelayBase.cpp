@@ -39,8 +39,8 @@ bool ApDeviceRelayBase::load()
     _outputIdx = static_cast<uint8_t>(value);
     loadFailsafe();
     loadMode();
-    _minOnSeconds = loadMinSeconds(CONFIG_KEY_MIN_ON,DEFAULT_MIN_ON_SEC);
-    _minOffSeconds = loadMinSeconds(CONFIG_KEY_MIN_OFF,DEFAULT_MIN_OFF_SEC);
+    _minOnSeconds = loadMinSeconds(CONFIG_KEY_MIN_ON, DEFAULT_MIN_ON_SEC);
+    _minOffSeconds = loadMinSeconds(CONFIG_KEY_MIN_OFF, DEFAULT_MIN_OFF_SEC);
     return true;
 }
 bool ApDeviceRelayBase::write(JsonObjectConst data)
@@ -124,10 +124,10 @@ bool ApDeviceRelayBase::getDueRequest(unsigned long now, ApDeviceRequest &reques
 {
     if (_lastDecision == 0)
         return false;
-    const bool neverSent= _lastSwitchSent==0; //after boot
-    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;  // sensor value not old
-    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS; // pause between requests prevents polling
-    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2;// renewDue refresh toggle_after
+    const bool neverSent = _lastSwitchSent == 0;                                                                               // after boot
+    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;                                                             // sensor value not old
+    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS;                                               // pause between requests prevents polling
+    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2; // renewDue refresh toggle_after
     request.entityIdx = getIndex();
     if (!_desiredOn) // soll aus
     {
@@ -148,9 +148,23 @@ void ApDeviceRelayBase::confirmRequest(unsigned long now)
 }
 void *ApDeviceRelayBase::getCapability(Capability c)
 {
-    if(c == Capability::RELAY)
+    if (c == Capability::RELAY)
         return static_cast<ApDeviceRelayBase *>(this);
     return EntityBase::getCapability(c);
+}
+void ApDeviceRelayBase::markSwitchState(bool on)
+{
+    if (on != _actualOn)
+        _lastChange = millis();
+    _actualOn = on;
+}
+
+bool ApDeviceRelayBase::isMinTimeOver(unsigned long now) const
+{
+    if(_lastChange==0)// never switched since boot
+        return true;
+    const int minSeconds = _actualOn ? _minOnSeconds : _minOffSeconds;
+    return now - _lastChange >= static_cast<unsigned long>(minSeconds) * 1000UL;
 }
 
 // private

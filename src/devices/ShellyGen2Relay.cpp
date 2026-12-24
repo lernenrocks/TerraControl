@@ -57,7 +57,7 @@ bool ShellyGen2Relay::applyResponse(JsonObjectConst data)
         return false; // Index passt nicht zur Antwort, keinen Zustand raten
     if(!output.is<bool>())
         return false;
-    _actualOn = output.as<bool>();
+     markSwitchState(output.as<bool>());
     return true;
 }
 

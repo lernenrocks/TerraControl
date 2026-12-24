@@ -1,10 +1,14 @@
 #pragma once
 
+#include <optional>
+#include <cstdint>
+
 namespace Controller
 {
     // How often update() is called (from loop()). Must stay well below DECISION_MAX_AGE_MS
     // (ApDeviceRelayBase.h): every tick renews lastDecision, a missed tick must not age it out.
     constexpr unsigned long TICK_MS = 1000;
 
-    void update(unsigned long now);
+    void init();
+    void update(unsigned long now, std::optional<uint32_t>dayTimeSeconds);
 }

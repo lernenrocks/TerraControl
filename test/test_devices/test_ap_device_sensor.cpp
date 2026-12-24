@@ -165,3 +165,49 @@ TEST_F(Sensor, EmptyPositionDoesNotStopTheOthers)
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 1)), 12.5f);
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 3)), 43.4f);
 }
+
+// Position 0 is the relay, 1 the power, 6 the switch cycles (missing in firmware 1.7.x)
+TEST_F(Sensor, DeviceReadsItsMeasurementOnlyWhileOnline)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    float value = 0;
+    EXPECT_FALSE(plug->readSensor(value, false, 1)) << "no answer since boot";
+
+    JsonDoc doc;
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 1000);
+    ASSERT_TRUE(plug->readSensor(value, false, 1));
+    EXPECT_FLOAT_EQ(value, 12.5f);
+
+    plug->setOnline(false, 11000);
+    EXPECT_FALSE(plug->readSensor(value, false, 1)) << "the last value must not live on";
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 41000);
+    EXPECT_TRUE(plug->readSensor(value, false, 1));
+}
+
+TEST_F(Sensor, DeviceReadsScaledOrRaw)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    JsonDoc doc;
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 1000);
+    ASSERT_TRUE(sensorAt(*plug, 1)->setScale(2.0f));
+    float value = 0;
+    ASSERT_TRUE(plug->readSensor(value, false, 1));
+    EXPECT_FLOAT_EQ(value, 25.0f);
+    ASSERT_TRUE(plug->readSensor(value, true, 1));
+    EXPECT_FLOAT_EQ(value, 12.5f);
+}
+
+TEST_F(Sensor, DeviceReadsNothingFromWrongPositions)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    JsonDoc doc;
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 1000);
+    float value = 0;
+    EXPECT_FALSE(plug->readSensor(value, false, 0)) << "a relay is no measurement";
+    EXPECT_FALSE(plug->readSensor(value, false, 6)) << "field missing in the answer";
+    EXPECT_FALSE(plug->readSensor(value, false, 7)) << "no such entity";
+    EXPECT_FALSE(plug->readSensor(value, false, UINT8_MAX)) << "reference not set";
+}

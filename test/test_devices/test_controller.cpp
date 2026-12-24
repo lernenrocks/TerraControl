@@ -1,13 +1,18 @@
 // I: capability query (EntityBase::as<T>(), replaces dynamic_cast - the ESP32 builds with
 // -fno-rtti) and the controller core: per tick it turns each relay's mode into desiredOn +
-// lastDecision. Rules (AUTO) follow later.
+// lastDecision, in AUTO by the DailySchedule of the relay.
+#include <climits>
 #include "TestSupport.h"
 #include "devices/ApDeviceRegistry.h"
 #include "control/Controller.h"
+#include "control/DailySchedule.h"
+#include "FakeSensorManager.h"
 
 namespace
 {
     constexpr unsigned long T = 1000000;
+    constexpr uint32_t H = 3600;
+    constexpr uint32_t NOON = 12 * H;
 
     // ---------- capability query ----------
 
@@ -84,7 +89,7 @@ TEST_F(ControllerTest, ForcedOnWantsOnAndDecides)
 {
     createPlug(TEST_MAC);
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::FORCED_ON)); });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) {
         EXPECT_TRUE(relay.getDesiredOn());
         EXPECT_EQ(relay.getLastDecision(), T);
@@ -98,7 +103,7 @@ TEST_F(ControllerTest, ForcedOffWantsOffAndDecides)
         relay.setDesiredOn(true);
         ASSERT_TRUE(relay.setMode(RelayMode::FORCED_OFF));
     });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) {
         EXPECT_FALSE(relay.getDesiredOn());
         EXPECT_EQ(relay.getLastDecision(), T);
@@ -109,8 +114,8 @@ TEST_F(ControllerTest, DecisionIsRenewedEveryTick) // keeps the failsafe renewal
 {
     createPlug(TEST_MAC);
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::FORCED_ON)); });
-    Controller::update(T);
-    Controller::update(T + 1000);
+    Controller::update(T, NOON);
+    Controller::update(T + 1000, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_EQ(relay.getLastDecision(), T + 1000); });
 }
 
@@ -118,9 +123,9 @@ TEST_F(ControllerTest, ModeChangeTakesEffectInTheNextTick)
 {
     createPlug(TEST_MAC);
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::FORCED_ON)); });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::FORCED_OFF)); });
-    Controller::update(T + 1000);
+    Controller::update(T + 1000, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_FALSE(relay.getDesiredOn()); });
 }
 
@@ -133,7 +138,7 @@ TEST_F(ControllerTest, AutoWithoutRuleDecidesNothing)
         ASSERT_EQ(relay.getMode(), RelayMode::AUTO);
         relay.setDesiredOn(true);
     });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) {
         EXPECT_TRUE(relay.getDesiredOn()) << "untouched";
         EXPECT_EQ(relay.getLastDecision(), 0u);
@@ -144,9 +149,9 @@ TEST_F(ControllerTest, AutoStopsDecidingAfterForcedOn) // the 170 s step of the 
 {
     createPlug(TEST_MAC);
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::FORCED_ON)); });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::AUTO)); });
-    Controller::update(T + 1000);
+    Controller::update(T + 1000, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) {
         EXPECT_EQ(relay.getLastDecision(), T) << "decision ages, failsafe is no longer renewed";
     });
@@ -161,7 +166,7 @@ TEST_F(ControllerTest, UnknownModeDecidesNothing)
     // remove() would erase the NVS that is needed here
     ApDeviceRegistry::init();
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_EQ(relay.getMode(), RelayMode::NOT_IN_LIST); });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_EQ(relay.getLastDecision(), 0u); });
 }
 
@@ -170,14 +175,408 @@ TEST_F(ControllerTest, EachDeviceFollowsItsOwnMode)
     createPlug("8cbfeaa03301");
     createPlug("8cbfeaa03302");
     withRelay(0, [](ApDeviceRelayBase &relay) { ASSERT_TRUE(relay.setMode(RelayMode::FORCED_ON)); });
-    Controller::update(T);
+    Controller::update(T, NOON);
     withRelay(0, [](ApDeviceRelayBase &relay) { EXPECT_EQ(relay.getLastDecision(), T); });
     withRelay(1, [](ApDeviceRelayBase &relay) { EXPECT_EQ(relay.getLastDecision(), 0u); });
 }
 
 TEST_F(ControllerTest, NoDevicesNoProblem)
 {
-    Controller::update(T); // empty registry: nothing to do, no crash, lock released again
+    Controller::update(T, NOON); // empty registry: nothing to do, no crash, lock released again
     ApDeviceRegistry::Lock lock;
     EXPECT_EQ(ApDeviceRegistry::getFreeSlots(), DEVICE_MAX);
+}
+
+// ---------- schedules ----------
+// The controller keeps its schedules in a file-scope list that survives from test to test:
+// one init() for the whole suite, and the suite stays the last one in this file.
+namespace
+{
+    constexpr uint8_t FIXED = 0;      // 08:00 on, 20:00 off
+    constexpr uint8_t LOCAL = 1;      // heating by local sensor 3: on below 28, off from 30
+    constexpr uint8_t TWO_RELAYS = 2; // position 0 always off, position 1 always on
+    constexpr uint8_t REMOTE = 3;     // on from 10 W measured at device FIXED, off below 8
+    constexpr uint8_t EMPTY = 4;      // nothing stored
+    constexpr uint8_t DEVICES = 5;
+    constexpr uint8_t SENSOR = 3;
+
+    class ControllerSchedules : public ::testing::Test
+    {
+    protected:
+        static void store(uint8_t deviceId, uint8_t entityIdx, const char *csv, const MeasurementRef &ref = {}, bool activeAbove = false)
+        {
+            DailySchedule schedule(deviceId, entityIdx);
+            EntryList entries;
+            ASSERT_TRUE(entries.fromCsv(csv));
+            ASSERT_TRUE(schedule.setNewSchedule(entries));
+            ASSERT_TRUE(schedule.setHysteresis(2));
+            ASSERT_TRUE(schedule.setActiveAbove(activeAbove));
+            ASSERT_TRUE(schedule.setMeasurement(ref));
+        }
+        static void SetUpTestSuite()
+        {
+            FakeNvs::reset();
+            FakeArduino::reset();
+            NvsStorage::init();
+            ApDeviceRegistry::init();
+            {
+                ApDeviceRegistry::Lock lock;
+                for (uint8_t id = 0; id < DEVICES; id++)
+                {
+                    const std::string mac = "8cbfeaa0330" + std::to_string(id);
+                    JsonDoc doc;
+                    JsonObject data = id != TWO_RELAYS ? plugS(doc, mac.c_str())
+                                                       : addCredentials(parse(doc, R"({"type":"Shelly Gen2/3","entities":[
+                        {"type":"Shelly Gen3 Plug S","name":"A","output":0},
+                        {"type":"Shelly Gen3 Plug S","name":"B","output":1}]})"), mac.c_str());
+                    ASSERT_TRUE(ApDeviceRegistry::create(data));
+                }
+            }
+            store(FIXED, 0, "v1\n28800,I,0\n72000,O,0\n");
+            MeasurementRef local;
+            local.source = MeasurementRef::Source::LOCAL;
+            local.localSensorId = SENSOR;
+            store(LOCAL, 0, "v1\n0,D,30\n", local);
+            store(TWO_RELAYS, 0, "v1\n0,O,0\n");
+            store(TWO_RELAYS, 1, "v1\n0,I,0\n");
+            MeasurementRef remote;
+            remote.source = MeasurementRef::Source::REMOTE;
+            remote.remoteDeviceId = FIXED;
+            remote.remoteEntityIdx = 1; // power
+            store(REMOTE, 0, "v1\n0,D,10\n", remote, true);
+            Controller::init(); // loads everything back from the NVS, as after a reboot
+        }
+        static void TearDownTestSuite()
+        {
+            ApDeviceRegistry::Lock lock;
+            for (uint8_t id = 0; id < DEVICE_MAX; id++)
+                ApDeviceRegistry::remove(id);
+        }
+        void SetUp() override
+        {
+            FakeRtos::violations = 0;
+            FakeSensors::values.clear();
+            ApDeviceRegistry::Lock lock;
+            for (uint8_t id = 0; id < DEVICES; id++)
+            {
+                ApDevice *device = ApDeviceRegistry::find(lock, id);
+                ASSERT_NE(device, nullptr);
+                device->setOnline(false, T);
+                for (uint8_t idx = 0; idx < (id == TWO_RELAYS ? 2 : 1); idx++)
+                {
+                    relayAt(*device, idx)->setDesiredOn(false);
+                    relayAt(*device, idx)->setLastDecision(0);
+                    ASSERT_TRUE(relayAt(*device, idx)->setMode(RelayMode::AUTO));
+                }
+            }
+        }
+        void TearDown() override { EXPECT_EQ(FakeRtos::violations, 0) << "a mutex was taken twice"; }
+
+        static bool wantsOn(uint8_t id, uint8_t idx = 0)
+        {
+            ApDeviceRegistry::Lock lock;
+            return relayAt(*ApDeviceRegistry::find(lock, id), idx)->getDesiredOn();
+        }
+        static unsigned long decidedAt(uint8_t id, uint8_t idx = 0)
+        {
+            ApDeviceRegistry::Lock lock;
+            return relayAt(*ApDeviceRegistry::find(lock, id), idx)->getLastDecision();
+        }
+    };
+}
+
+TEST_F(ControllerSchedules, FixedTimesNeedNoMeasurement)
+{
+    Controller::update(T, 9 * H);
+    EXPECT_TRUE(wantsOn(FIXED));
+    EXPECT_EQ(decidedAt(FIXED), T);
+    Controller::update(T + 1000, 21 * H);
+    EXPECT_FALSE(wantsOn(FIXED));
+    EXPECT_EQ(decidedAt(FIXED), T + 1000) << "off is a decision, too";
+}
+
+TEST_F(ControllerSchedules, EveryRelayFollowsItsOwnSchedule) // device and position both count
+{
+    Controller::update(T, 9 * H);
+    EXPECT_TRUE(wantsOn(FIXED));
+    EXPECT_FALSE(wantsOn(TWO_RELAYS, 0));
+    EXPECT_TRUE(wantsOn(TWO_RELAYS, 1));
+    EXPECT_EQ(decidedAt(TWO_RELAYS, 0), T);
+}
+
+TEST_F(ControllerSchedules, LocalSensorWithHysteresis)
+{
+    FakeSensors::values[SENSOR] = 27.0f;
+    Controller::update(T, NOON);
+    EXPECT_TRUE(wantsOn(LOCAL));
+    FakeSensors::values[SENSOR] = 29.0f; // between the switching points: stays on
+    Controller::update(T + 1000, NOON);
+    EXPECT_TRUE(wantsOn(LOCAL));
+    EXPECT_EQ(decidedAt(LOCAL), T + 1000);
+    FakeSensors::values[SENSOR] = 30.0f;
+    Controller::update(T + 2000, NOON);
+    EXPECT_FALSE(wantsOn(LOCAL));
+}
+
+TEST_F(ControllerSchedules, FailedSensorLetsTheDecisionAge)
+{
+    FakeSensors::values[SENSOR] = 27.0f;
+    Controller::update(T, NOON);
+    FakeSensors::values.clear();
+    Controller::update(T + 1000, NOON);
+    EXPECT_TRUE(wantsOn(LOCAL)) << "untouched";
+    EXPECT_EQ(decidedAt(LOCAL), T) << "failsafe is no longer renewed";
+    EXPECT_EQ(decidedAt(FIXED), T + 1000) << "other relays go on";
+}
+
+TEST_F(ControllerSchedules, RemoteMeasurementCountsOnlyWhileOnline)
+{
+    Controller::update(T, NOON);
+    EXPECT_EQ(decidedAt(REMOTE), 0u);
+    {
+        ApDeviceRegistry::Lock lock;
+        JsonDoc doc;
+        ApDeviceRegistry::find(lock, FIXED)->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), T); // 12.5 W
+    }
+    Controller::update(T + 1000, NOON);
+    EXPECT_TRUE(wantsOn(REMOTE));
+    EXPECT_EQ(decidedAt(REMOTE), T + 1000);
+}
+
+TEST_F(ControllerSchedules, EmptyScheduleDecidesNothingButManualWorks)
+{
+    Controller::update(T, NOON);
+    EXPECT_EQ(decidedAt(EMPTY), 0u);
+    {
+        ApDeviceRegistry::Lock lock;
+        ASSERT_TRUE(relayAt(*ApDeviceRegistry::find(lock, EMPTY), 0)->setMode(RelayMode::FORCED_ON));
+    }
+    Controller::update(T + 1000, NOON);
+    EXPECT_TRUE(wantsOn(EMPTY));
+}
+
+TEST_F(ControllerSchedules, InvalidClockStopsOnlyAuto)
+{
+    {
+        ApDeviceRegistry::Lock lock;
+        ASSERT_TRUE(relayAt(*ApDeviceRegistry::find(lock, EMPTY), 0)->setMode(RelayMode::FORCED_ON));
+    }
+    Controller::update(T, std::nullopt);
+    EXPECT_EQ(decidedAt(FIXED), 0u);
+    EXPECT_TRUE(wantsOn(EMPTY));
+    EXPECT_EQ(decidedAt(EMPTY), T);
+}
+
+// ---------- minimum times ----------
+// The heating relay LOCAL together with a simulated plug: second by second controller, worker
+// (same order as NetworkWorker::processDevice()) and the plug's own toggle_after.
+namespace
+{
+    class ControllerMinTimes : public ControllerSchedules
+    {
+    protected:
+        void SetUp() override
+        {
+            ApDeviceRegistry::init(); // fresh relays as after a reboot (old objects are not freed, test only)
+            ControllerSchedules::SetUp();
+            minTimes(0, 60, 300);
+        }
+        static void minTimes(int minOn, int minOff, int failsafe)
+        {
+            ApDeviceRegistry::Lock lock;
+            ApDeviceRelayBase *relay = relayAt(*ApDeviceRegistry::find(lock, LOCAL), 0);
+            ASSERT_TRUE(relay->setMinOnSeconds(minOn) && relay->setMinOffSeconds(minOff) && relay->setFailsafeSeconds(failsafe));
+        }
+        static void mode(RelayMode m)
+        {
+            ApDeviceRegistry::Lock lock;
+            ASSERT_TRUE(relayAt(*ApDeviceRegistry::find(lock, LOCAL), 0)->setMode(m));
+        }
+        void reboot() { ApDeviceRegistry::init(); }
+        static void cold() { FakeSensors::values[SENSOR] = 20.0f; }
+        static void hot() { FakeSensors::values[SENSOR] = 35.0f; }
+
+        // runs <seconds>, returns after how many seconds the plug switched first (-1: not at all)
+        int run(int seconds)
+        {
+            int first = -1;
+            for (int s = 1; s <= seconds; s++)
+            {
+                now += 1000;
+                FakeArduino::now = now; // markSwitchState() asks millis() itself
+                const bool before = plugOn;
+                if (plugOn && now - plugTimer >= toggleAfter * 1000UL)
+                    plugOn = false;
+                Controller::update(now, NOON);
+                worker();
+                if (plugOn != before && first < 0)
+                    first = s;
+            }
+            return first;
+        }
+        void worker()
+        {
+            ApDeviceRegistry::Lock lock;
+            ApDevice *device = ApDeviceRegistry::find(lock, LOCAL);
+            ApDeviceRequest requests[2];
+            const uint8_t count = device->getDueRequests(now, requests, 2);
+            if (count == 0 && !device->isStatusDue(now))
+                return;
+            device->setLastTry(now);
+            attempts++;
+            if (!reachable)
+            {
+                device->setOnline(false, now);
+                return;
+            }
+            if (count > 0)
+            {
+                const std::string uri = requests[0].uri;
+                plugOn = uri.find("on=true") != std::string::npos;
+                plugTimer = now;
+                if (plugOn)
+                    toggleAfter = std::stoul(uri.substr(uri.find("toggle_after=") + 13));
+            }
+            JsonDoc doc;
+            device->applyResponse(parse(doc, plugOn ? R"({"switch:0":{"output":true}})" : R"({"switch:0":{"output":false}})"), now);
+            if (count > 0)
+                device->confirmRequest(requests[0], now);
+        }
+        unsigned long now = T;
+        bool plugOn = false;
+        bool reachable = true;
+        int attempts = 0;
+        unsigned long plugTimer = 0;
+        unsigned long toggleAfter = 0;
+    };
+}
+
+TEST_F(ControllerMinTimes, PauseIsKeptBeforeSwitchingOnAgain)
+{
+    cold();
+    EXPECT_EQ(run(30), 2) << "first the status, then on without waiting";
+    hot();
+    EXPECT_LE(run(1), 1);
+    EXPECT_FALSE(plugOn);
+    cold();
+    EXPECT_NEAR(run(120), 60, 1);
+    EXPECT_TRUE(plugOn);
+}
+
+TEST_F(ControllerMinTimes, MinimumOnTimeOutlastsTheFailsafe)
+{
+    minTimes(120, 0, 30);
+    cold();
+    run(2);
+    ASSERT_TRUE(plugOn);
+    hot();
+    EXPECT_NEAR(run(200), 120, 1) << "renewed while waiting, then off";
+    EXPECT_FALSE(plugOn);
+}
+
+TEST_F(ControllerMinTimes, DropByFailsafeStartsThePause)
+{
+    minTimes(0, 60, 30);
+    cold();
+    run(5);
+    ASSERT_TRUE(plugOn);
+    FakeSensors::values.clear(); // sensor fails: no renewal, the plug drops by itself
+    ASSERT_GT(run(60), 0);
+    ASSERT_FALSE(plugOn);
+    int off = 0;
+    cold(); // sensor is back
+    while (!plugOn && off < 200)
+    {
+        run(1);
+        off++;
+    }
+    EXPECT_GT(off, 10) << "pause counts from the drop";
+    EXPECT_LT(off, 61);
+}
+
+TEST_F(ControllerMinTimes, ManualSwitchingNeverWaits)
+{
+    minTimes(600, 600, 300);
+    mode(RelayMode::FORCED_ON);
+    EXPECT_EQ(run(5), 2); // first the status
+    run(10);
+    mode(RelayMode::FORCED_OFF);
+    EXPECT_EQ(run(5), 1);
+    run(10);
+    mode(RelayMode::FORCED_ON);
+    EXPECT_EQ(run(5), 1);
+}
+
+TEST_F(ControllerMinTimes, RebootWithRunningRelayKeepsItOn)
+{
+    minTimes(0, 600, 300);
+    cold();
+    run(20);
+    ASSERT_TRUE(plugOn);
+    reboot();
+    EXPECT_EQ(run(400), -1) << "no gap";
+    EXPECT_TRUE(plugOn);
+}
+
+TEST_F(ControllerMinTimes, RebootWithRelayOffDoesNotWait)
+{
+    minTimes(0, 600, 300);
+    cold();
+    run(20);
+    hot();
+    run(20);
+    ASSERT_FALSE(plugOn);
+    reboot();
+    cold();
+    EXPECT_EQ(run(20), 2);
+}
+
+TEST_F(ControllerMinTimes, OfflineDeviceComesBack)
+{
+    minTimes(0, 60, 30);
+    cold();
+    run(20);
+    ASSERT_TRUE(plugOn);
+    reachable = false;
+    run(120);
+    EXPECT_FALSE(plugOn) << "dropped by its own timer";
+    reachable = true;
+    const int on = run(200);
+    EXPECT_GT(on, 0);
+    EXPECT_TRUE(plugOn);
+}
+
+TEST_F(ControllerMinTimes, PauseSurvivesTheMillisOverflow)
+{
+    now = ULONG_MAX - 70000;
+    cold();
+    run(5);
+    hot();
+    run(30);
+    ASSERT_FALSE(plugOn);
+    cold();
+    EXPECT_NEAR(run(120), 36, 2); // off went out 10 s after on (RETRY_PAUSE_MS), then 60 s
+}
+
+TEST_F(ControllerMinTimes, OfflineDeviceIsTriedOnlyEveryRetryInterval)
+{
+    minTimes(0, 60, 30);
+    cold();
+    run(20);
+    reachable = false;
+    attempts = 0;
+    run(120);
+    EXPECT_LE(attempts, 6);
+}
+
+TEST_F(ControllerMinTimes, DropWhileOfflineStartsThePause)
+{
+    minTimes(0, 600, 30);
+    cold();
+    run(20);
+    reachable = false;
+    run(60);
+    ASSERT_FALSE(plugOn);
+    reachable = true;
+    EXPECT_GT(run(700), 500) << "switched on again without the pause";
 }

@@ -375,7 +375,7 @@ bool ApDevice::setUpdateTime(long updateTime)
 }
 uint8_t ApDevice::getDueRequests(unsigned long now, ApDeviceRequest *requests, uint8_t max) const
 {
-    if(max==0) return 0;
+    if(max==0 || !_online) return 0;
     uint8_t count =0;
     for (auto entity:entities){
         if(entity==nullptr){
@@ -400,6 +400,16 @@ bool ApDevice::getStatusRequest(char *buffer, size_t len) const{
 void ApDevice::confirmRequest(const ApDeviceRequest &request, unsigned long now){
     EntityBase *entity=getEntity(request.entityIdx);
     if(entity!=nullptr) entity->confirmRequest(now);
+}
+bool ApDevice::readSensor(float &value, bool raw, uint8_t entityIdx) const
+{
+    if (!isOnline())
+        return false;
+    EntityBase *entity = getEntity(entityIdx);
+    if (!entity)
+        return false;
+    ApDeviceSensor *sensor = entity->as<ApDeviceSensor>();
+    return sensor && sensor->read(value, raw);
 }
 
 // private

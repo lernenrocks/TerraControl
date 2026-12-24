@@ -6,7 +6,7 @@ To be performed manually before every merge to `main`.
 
 Test setup: MainUnit (ESP32 DevKit V1) with its own access point, 3 Shelly Plug S Gen3 onboarded from
 `wifi_config.h`, a ~50 W lamp on device 0, DHT22 on GPIO 25. Flash erased once (`pio run -t erase`).
-Timed relay test: build with `-D HW_TEST_SEQUENCE` (see the comment above the sequence in `src/main.cpp`
+Timed relay test: build with `-D HW_TEST_SEQUENCE` (see the comment above the sequence in `src/HardwareTest.cpp`
 for parameters and expected behaviour).
 
 | # | Test | Expected | 2026-11-29 |

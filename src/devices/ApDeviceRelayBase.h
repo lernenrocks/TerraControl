@@ -84,6 +84,7 @@ public:
 
     unsigned long getLastDecision() const;
     void setLastDecision(unsigned long now);
+    bool isMinTimeOver(unsigned long now) const;
 
     unsigned long getLastSwitchSent() const;
     void setLastSwitchSent(unsigned long now);
@@ -95,8 +96,8 @@ protected:
     ApDeviceRelayBase(const char *nvsNamespace, uint8_t idx, EntityType type);
     bool load() override;
     bool write(JsonObjectConst data) override;
-    std::atomic<bool> _actualOn{false}; // set by the concrete class's applyResponse()
     void *getCapability(Capability c) override;
+    void markSwitchState(bool on);// set by the concrete class's applyResponse()
 private:
     void loadFailsafe();
     void loadMode();
@@ -111,4 +112,6 @@ private:
 
     std::atomic<unsigned long> _lastDecision{0};
     std::atomic<unsigned long> _lastSwitchSent{0};
+    std::atomic<unsigned long> _lastChange{0};
+    std::atomic<bool> _actualOn{false}; 
 };
