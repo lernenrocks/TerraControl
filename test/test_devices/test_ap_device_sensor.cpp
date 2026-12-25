@@ -56,6 +56,27 @@ TEST_F(Sensor, ShellyResponseFillsAllEntities)
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 5)), -40.0f);   // wifi/rssi
 }
 
+// Structure from the Shelly API documentation, not recorded from a device yet
+TEST_F(Sensor, SwitchCyclesNeedNewerFirmware)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    ApDeviceSensor *cycles = sensorAt(*plug, 6);
+    ASSERT_NE(cycles, nullptr);
+    float value = 0;
+
+    JsonDoc oldFirmware; // 1.7.x: no "counts", everything else keeps working
+    plug->applyResponse(parse(oldFirmware, PLUG_S_GEN3_STATUS), 1000);
+    EXPECT_FALSE(cycles->read(value, true));
+    EXPECT_TRUE(plug->isOnline());
+    EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 1)), 12.5f);
+
+    JsonDoc newFirmware;
+    plug->applyResponse(parse(newFirmware, R"({"switch:0": {"id": 0, "output": true,
+        "counts": {"on_time": 86400, "switch_on": 1234, "on_above_thr": 0}}})"), 2000);
+    EXPECT_FLOAT_EQ(valueOf(cycles), 1234.0f);
+}
+
 TEST_F(Sensor, MissingFieldOnThePathIsInvalid) // E33
 {
     ApDeviceSensor *sensor = single("Shelly Gen2/3", "switch:0/temperature/tC");
@@ -143,4 +164,50 @@ TEST_F(Sensor, EmptyPositionDoesNotStopTheOthers)
     EXPECT_TRUE(plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS),12345));
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 1)), 12.5f);
     EXPECT_FLOAT_EQ(valueOf(sensorAt(*plug, 3)), 43.4f);
+}
+
+// Position 0 is the relay, 1 the power, 6 the switch cycles (missing in firmware 1.7.x)
+TEST_F(Sensor, DeviceReadsItsMeasurementOnlyWhileOnline)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    float value = 0;
+    EXPECT_FALSE(plug->readSensor(value, false, 1)) << "no answer since boot";
+
+    JsonDoc doc;
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 1000);
+    ASSERT_TRUE(plug->readSensor(value, false, 1));
+    EXPECT_FLOAT_EQ(value, 12.5f);
+
+    plug->setOnline(false, 11000);
+    EXPECT_FALSE(plug->readSensor(value, false, 1)) << "the last value must not live on";
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 41000);
+    EXPECT_TRUE(plug->readSensor(value, false, 1));
+}
+
+TEST_F(Sensor, DeviceReadsScaledOrRaw)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    JsonDoc doc;
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 1000);
+    ASSERT_TRUE(sensorAt(*plug, 1)->setScale(2.0f));
+    float value = 0;
+    ASSERT_TRUE(plug->readSensor(value, false, 1));
+    EXPECT_FLOAT_EQ(value, 25.0f);
+    ASSERT_TRUE(plug->readSensor(value, true, 1));
+    EXPECT_FLOAT_EQ(value, 12.5f);
+}
+
+TEST_F(Sensor, DeviceReadsNothingFromWrongPositions)
+{
+    DevicePtr plug = onboardPlugS();
+    ASSERT_NE(plug, nullptr);
+    JsonDoc doc;
+    plug->applyResponse(parse(doc, PLUG_S_GEN3_STATUS), 1000);
+    float value = 0;
+    EXPECT_FALSE(plug->readSensor(value, false, 0)) << "a relay is no measurement";
+    EXPECT_FALSE(plug->readSensor(value, false, 6)) << "field missing in the answer";
+    EXPECT_FALSE(plug->readSensor(value, false, 7)) << "no such entity";
+    EXPECT_FALSE(plug->readSensor(value, false, UINT8_MAX)) << "reference not set";
 }

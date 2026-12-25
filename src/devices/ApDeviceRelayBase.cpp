@@ -39,6 +39,8 @@ bool ApDeviceRelayBase::load()
     _outputIdx = static_cast<uint8_t>(value);
     loadFailsafe();
     loadMode();
+    _minOnSeconds = loadMinSeconds(CONFIG_KEY_MIN_ON, DEFAULT_MIN_ON_SEC);
+    _minOffSeconds = loadMinSeconds(CONFIG_KEY_MIN_OFF, DEFAULT_MIN_OFF_SEC);
     return true;
 }
 bool ApDeviceRelayBase::write(JsonObjectConst data)
@@ -61,7 +63,12 @@ bool ApDeviceRelayBase::write(JsonObjectConst data)
 
 bool ApDeviceRelayBase::getActualOn() const { return _actualOn; }
 bool ApDeviceRelayBase::getDesiredOn() const { return _desiredOn; }
-void ApDeviceRelayBase::setDesiredOn(bool on) { _desiredOn = on; }
+void ApDeviceRelayBase::setDesiredOn(bool on)
+{
+    if (on != _desiredOn)
+        _lastSwitchSent = 0; // new decision: the retry pause of the old one does not apply
+    _desiredOn = on;
+}
 
 RelayMode ApDeviceRelayBase::getMode() const { return _mode; }
 bool ApDeviceRelayBase::setMode(RelayMode mode)
@@ -95,6 +102,22 @@ bool ApDeviceRelayBase::setFailsafeSeconds(int seconds)
     _failsafeSeconds = seconds;
     return true;
 }
+int ApDeviceRelayBase::getMinOnSeconds() const { return _minOnSeconds; }
+bool ApDeviceRelayBase::setMinOnSeconds(int seconds)
+{
+    if (!storeMinSeconds(CONFIG_KEY_MIN_ON, seconds))
+        return false;
+    _minOnSeconds = seconds;
+    return true;
+}
+int ApDeviceRelayBase::getMinOffSeconds() const { return _minOffSeconds; }
+bool ApDeviceRelayBase::setMinOffSeconds(int seconds)
+{
+    if (!storeMinSeconds(CONFIG_KEY_MIN_OFF, seconds))
+        return false;
+    _minOffSeconds = seconds;
+    return true;
+}
 
 unsigned long ApDeviceRelayBase::getLastDecision() const { return _lastDecision; }
 void ApDeviceRelayBase::setLastDecision(unsigned long now) { _lastDecision = now; }
@@ -106,10 +129,10 @@ bool ApDeviceRelayBase::getDueRequest(unsigned long now, ApDeviceRequest &reques
 {
     if (_lastDecision == 0)
         return false;
-    const bool neverSent= _lastSwitchSent==0; //after boot
-    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;  // sensor value not old
-    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS; // pause between requests prevents polling
-    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2;// renewDue refresh toggle_after
+    const bool neverSent = _lastSwitchSent == 0;                                                                               // after boot
+    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;                                                             // sensor value not old
+    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS;                                               // pause between requests prevents polling
+    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2; // renewDue refresh toggle_after
     request.entityIdx = getIndex();
     if (!_desiredOn) // soll aus
     {
@@ -130,9 +153,30 @@ void ApDeviceRelayBase::confirmRequest(unsigned long now)
 }
 void *ApDeviceRelayBase::getCapability(Capability c)
 {
-    if(c == Capability::RELAY)
+    if (c == Capability::RELAY)
         return static_cast<ApDeviceRelayBase *>(this);
     return EntityBase::getCapability(c);
+}
+void ApDeviceRelayBase::markSwitchState(bool on)
+{
+    if (on == _actualOn)
+        return;
+    _actualOn = on;
+    _lastChange = millis();
+
+    char name[ENTITY_NAME_LEN] = {};
+    getName(name, sizeof(name));
+    char msg[80] = {};
+    snprintf(msg, sizeof(msg), "%s %s: relay is %s", nvsNamespace(), name, on ? "on" : "off");
+    Logger::log(Logger::ErrorLevel::MESSAGE, msg);
+}
+
+bool ApDeviceRelayBase::isMinTimeOver(unsigned long now) const
+{
+    if(_lastChange==0)// never switched since boot
+        return true;
+    const int minSeconds = _actualOn ? _minOnSeconds : _minOffSeconds;
+    return now - _lastChange >= static_cast<unsigned long>(minSeconds) * 1000UL;
 }
 
 // private
@@ -171,4 +215,29 @@ void ApDeviceRelayBase::loadMode()
     // stored by a firmware that knows more modes - never guess, let the user see it
     _mode = RelayMode::NOT_IN_LIST;
     Logger::log(Logger::ErrorLevel::WARN, "stored relay mode not supported by this firmware");
+}
+
+int ApDeviceRelayBase::loadMinSeconds(const char *keyName, int defaultSeconds)
+{
+    char key[NvsStorage::NVS_KEY_LEN] = {};
+    nvsKey(keyName, key, sizeof(key));
+    int seconds = 0;
+    NvsStorage::Session session(EntityBase::nvsNamespace(), true);
+    if (!NvsStorage::readInt(key, seconds))
+        return defaultSeconds; // not set by the user
+    if (seconds < 0)
+    {
+        Logger::log(Logger::ErrorLevel::WARN, "stored minimum time invalid, default used");
+        return defaultSeconds;
+    }
+    return seconds;
+}
+bool ApDeviceRelayBase::storeMinSeconds(const char *keyName, int seconds)
+{
+    if (seconds < 0) // 0 = no minimum
+        return false;
+    char key[NvsStorage::NVS_KEY_LEN] = {};
+    nvsKey(keyName, key, sizeof(key));
+    NvsStorage::Session session(EntityBase::nvsNamespace(), false);
+    return NvsStorage::writeInt(key, seconds);
 }

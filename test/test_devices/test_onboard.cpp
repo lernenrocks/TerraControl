@@ -34,10 +34,11 @@ TEST_F(Onboard, PlugSTemplateWithCredentials)
     ASSERT_NE(device, nullptr);
 
     EXPECT_EQ(device->getDeviceType(), DeviceType::SHELLY_GEN2);
-    ASSERT_EQ(device->getEntityCount(), 6);
+    ASSERT_EQ(device->getEntityCount(), 7);
     const EntityType expected[] = {EntityType::SHELLY_GEN3_PLUG_S, EntityType::POWER, EntityType::ENERGY,
-                                   EntityType::TEMPERATURE, EntityType::UPTIME, EntityType::RSSI};
-    for (uint8_t i = 0; i < 6; i++)
+                                   EntityType::TEMPERATURE, EntityType::UPTIME, EntityType::RSSI,
+                                   EntityType::SWITCH_CYCLES};
+    for (uint8_t i = 0; i < 7; i++)
         EXPECT_EQ(device->getEntityType(i), expected[i]) << "position " << int(i);
 
     ASSERT_NE(relayAt(*device, 0), nullptr);

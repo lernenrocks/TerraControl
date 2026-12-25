@@ -207,3 +207,42 @@ TEST_F(Setters, SensorResetRestoresDefaults)
     reboot();
     EXPECT_FLOAT_EQ(power->getScale(), DEFAULT_SCALE);
 }
+
+
+TEST_F(Setters, MinimumTimesSurviveAReboot)
+{
+    EXPECT_EQ(relay->getMinOnSeconds(), DEFAULT_MIN_ON_SEC);
+    EXPECT_EQ(relay->getMinOffSeconds(), DEFAULT_MIN_OFF_SEC);
+    ASSERT_TRUE(relay->setMinOnSeconds(60));
+    ASSERT_TRUE(relay->setMinOffSeconds(36000)); // no upper limit, that is up to the user
+    reboot();
+    EXPECT_EQ(relay->getMinOnSeconds(), 60);
+    EXPECT_EQ(relay->getMinOffSeconds(), 36000);
+    ASSERT_TRUE(relay->setMinOffSeconds(0)); // no minimum, must not turn back into the default
+    reboot();
+    EXPECT_EQ(relay->getMinOnSeconds(), 60);
+    EXPECT_EQ(relay->getMinOffSeconds(), 0);
+}
+
+TEST_F(Setters, MinimumTimesRejectNegativeValuesAndFailedWrites)
+{
+    ASSERT_TRUE(relay->setMinOnSeconds(60));
+    ASSERT_TRUE(relay->setMinOffSeconds(600));
+    EXPECT_FALSE(relay->setMinOnSeconds(-1));
+    EXPECT_FALSE(relay->setMinOffSeconds(-1));
+    FakeNvs::failWrites = true;
+    EXPECT_FALSE(relay->setMinOnSeconds(5));
+    EXPECT_FALSE(relay->setMinOffSeconds(5));
+    EXPECT_EQ(relay->getMinOnSeconds(), 60);
+    EXPECT_EQ(relay->getMinOffSeconds(), 600);
+}
+
+TEST_F(Setters, NegativeStoredMinimumTimeFallsBackToDefault)
+{
+    FakeNvs::setInt(NS0, "e0_minOn", -5);
+    FakeNvs::setInt(NS0, "e0_minOff", -5);
+    reboot();
+    EXPECT_EQ(relay->getMinOnSeconds(), DEFAULT_MIN_ON_SEC);
+    EXPECT_EQ(relay->getMinOffSeconds(), DEFAULT_MIN_OFF_SEC);
+    EXPECT_TRUE(logged("[WARN]"));
+}

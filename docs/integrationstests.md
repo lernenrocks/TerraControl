@@ -6,7 +6,7 @@ To be performed manually before every merge to `main`.
 
 Test setup: MainUnit (ESP32 DevKit V1) with its own access point, 3 Shelly Plug S Gen3 onboarded from
 `wifi_config.h`, a ~50 W lamp on device 0, DHT22 on GPIO 25. Flash erased once (`pio run -t erase`).
-Timed relay test: build with `-D HW_TEST_SEQUENCE` (see the comment above the sequence in `src/main.cpp`
+Timed relay test: build with `-D HW_TEST_SEQUENCE` (see the comment above the sequence in `src/HardwareTest.cpp`
 for parameters and expected behaviour).
 
 | # | Test | Expected | 2026-11-29 |
@@ -23,8 +23,51 @@ for parameters and expected behaviour).
 | 10 | DHT22 rule (proof of concept) | lamp off above 30 °C, on again below 28 °C, nothing switched in between | ✅ |
 | 11 | No crash after >5 min | longest run ~25 min without restart | ✅ |
 
+Log since 2026-12-24 (rows 3-6 and 9 show the older lines): only changes are logged. `switch on/off (<mode>)`
+is the decision, `relay is on/off` the state reported by the plug. Successful switch requests and renewals
+are silent, failed ones are a `[WARN]` with the HTTP status. A relay dropping by its own timer shows as
+`relay is off` without a `switch off` before it.
+
+### Daily schedule (2026-12-24)
+
+Test setup: build with `-D ONE_TIME_SETUP`: on demand all day, on below 28 °C, off from 30 °C, measured by the
+DHT22 on GPIO 27, relay 0 of device 0 (Plug S Gen3). Rows 1-7 with a 30 s failsafe, rows 8-9 with 120 s.
+Minimum off time 60 s.
+
+| # | Test | Expected | 2026-12-24 |
+|---|---|---|---|
+| 1 | Restart after storing the schedule | loaded from the NVS, relay switches on | ✅ |
+| 2 | Relay on for longer than the failsafe | no `relay is off` (renewal works) | ✅ |
+| 3 | Warm the sensor above 30 °C | `switch off`, `relay is off` within about 1 s | ✅ (30.2 °C) |
+| 4 | Let it cool down | nothing between 30 and 28 °C, then `switch on` | ✅ (27.9 °C) |
+| 5 | Pull the data line of the sensor | `relay is off` without `switch off` before it | ✅ |
+| 6 | Reconnect the sensor right after the drop | relay stays off until the minimum off time is over | ✅ (62 s) |
+| 7 | Reconnect it long after the drop | `relay is on` at once | ✅ |
+| 8 | Restart the MainUnit while the relay is on | lamp stays on, `relay is on` together with `dev 0 online` | ✅ |
+| 9 | Unplug the MainUnit | lamp goes off after 60-120 s | ✅ (109 s) |
+
+Observed: a plug without connection to the MainUnit blinks red although its output is on. With a 30 s failsafe
+the relay drops during flashing. A DHT22 whose data line was pulled stayed invalid until its supply was
+interrupted as well.
+
+Not yet tested on hardware: measurement from an `ApDevice` as input, switching by hand during a minimum time.
+
+### Before the merge of the controller sprint (2026-12-25)
+
+Test setup: 3 Plug S Gen3, lamp and daily schedule on device 0, build without `ONE_TIME_SETUP`.
+
+| # | Test | Expected | 2026-12-25 |
+|---|---|---|---|
+| 1 | Start | all plugs online as soon as they have connected | ✅ 2, 6 and 7 s after `setup done` (before: 30-32 s) |
+| 2 | Relay after the start | `relay is on` | ✅ 8 s after `setup done` |
+| 3 | Unplug a plug (device 2) | `dev 2 offline`, retries about every 30 s, others unaffected | ✅ offline after < 20 s, retries every 33 s |
+| 4 | Plug it back in | `dev 2 online` within about 30 s | ✅ |
+| 5 | No crash after >5 min | no restart, no unexpected lines | ✅ |
+
+Removing a device and onboarding a known one again have no user interface yet: covered by the native tests only.
+
 Measured: JSON document 1565 of 6144 bytes (Plug S), worker stack 3368 bytes left of 14336. After a
-MainUnit restart the plugs need ~30 s to reconnect to the access point.
+MainUnit restart the plugs needed ~30 s to be online again (since 2026-12-25: 2-7 s, see above).
 
 Still open: Power Strip Gen4 and Outdoor Plug S Gen3 (need their own templates), unknown MAC ignored.
 

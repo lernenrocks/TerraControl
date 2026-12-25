@@ -11,6 +11,12 @@ constexpr const char CONFIG_KEY_OUTPUT[] = "output";
 static_assert(sizeof(CONFIG_KEY_OUTPUT) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
 constexpr const char CONFIG_KEY_RELAY_MODE[] = "mode";
 static_assert(sizeof(CONFIG_KEY_RELAY_MODE) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
+constexpr char CONFIG_KEY_MIN_ON[] = "minOn";
+static_assert(sizeof(CONFIG_KEY_MIN_ON) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
+constexpr char CONFIG_KEY_MIN_OFF[] = "minOff";
+static_assert(sizeof(CONFIG_KEY_MIN_OFF) - 1 <= ENTITY_KEY_NAME_MAX, "entity key name too long");
+constexpr int DEFAULT_MIN_ON_SEC = 0;   // switching off is never delayed unless the user wants it
+constexpr int DEFAULT_MIN_OFF_SEC = 60; // protects the relay from rapid switching
 constexpr const unsigned long RETRY_PAUSE_MS = 10000;
 constexpr const unsigned long DECISION_MAX_AGE_MS = 10000;
 
@@ -69,10 +75,16 @@ public:
     int getFailsafeSeconds() const;
     bool setFailsafeSeconds(int seconds);
 
+    int getMinOnSeconds() const;
+    bool setMinOnSeconds(int seconds);
+    int getMinOffSeconds()const;
+    bool setMinOffSeconds(int seconds);
+
     uint8_t getOutputIdx() const;
 
     unsigned long getLastDecision() const;
     void setLastDecision(unsigned long now);
+    bool isMinTimeOver(unsigned long now) const;
 
     unsigned long getLastSwitchSent() const;
     void setLastSwitchSent(unsigned long now);
@@ -84,16 +96,22 @@ protected:
     ApDeviceRelayBase(const char *nvsNamespace, uint8_t idx, EntityType type);
     bool load() override;
     bool write(JsonObjectConst data) override;
-    std::atomic<bool> _actualOn{false}; // set by the concrete class's applyResponse()
     void *getCapability(Capability c) override;
+    void markSwitchState(bool on);// set by the concrete class's applyResponse()
 private:
     void loadFailsafe();
     void loadMode();
+    int loadMinSeconds(const char *keyName, int defaultSeconds);
+    bool storeMinSeconds(const char *keyName, int seconds);
     std::atomic<bool> _desiredOn{false};
     std::atomic<RelayMode> _mode{RelayMode::AUTO};
     std::atomic<int> _failsafeSeconds{DEFAULT_FAILSAFE_TIMEOUT_SEC};
+    std::atomic<int> _minOnSeconds{DEFAULT_MIN_ON_SEC};
+    std::atomic<int> _minOffSeconds{DEFAULT_MIN_OFF_SEC};
     uint8_t _outputIdx = 0;
 
     std::atomic<unsigned long> _lastDecision{0};
     std::atomic<unsigned long> _lastSwitchSent{0};
+    std::atomic<unsigned long> _lastChange{0};
+    std::atomic<bool> _actualOn{false}; 
 };

@@ -26,6 +26,7 @@ enum class EntityType : uint8_t
     TEMPERATURE = 42, /** <@brief temperature in °C (Shelly switch:N/temperature/tC) */
     UPTIME = 43,      /** <@brief device uptime in s (Shelly sys/uptime) */
     RSSI = 44,        /** <@brief WiFi signal strength in dBm (Shelly wifi/rssi) */
+    SWITCH_CYCLES = 45, /** <@brief relay wear: switched off -> on (Shelly switch:N/counts/switch_on, firmware 2.0.0 or newer) */
 
     SYSTEM_TEMPERATURE = 64, /** <@brief temperature of the MainUnit itself */
     SYSTEM_HEAP_FREE = 65,   /** <@brief free heap */
@@ -63,6 +64,8 @@ constexpr const char *entityTypeToString(EntityType type)
         return "Uptime";
     case EntityType::RSSI:
         return "RSSI";
+    case EntityType::SWITCH_CYCLES:
+        return "Switch Cycles";
     case EntityType::SYSTEM_TEMPERATURE:
         return "System Temperature";
     case EntityType::SYSTEM_HEAP_FREE:
@@ -101,6 +104,7 @@ constexpr const char *getDefaultUnit(EntityType type)
     case EntityType::SHELLY_GEN2_RELAY:
     case EntityType::SHELLY_GEN3_RELAY:
     case EntityType::SHELLY_GEN3_PLUG_S:
+    case EntityType::SWITCH_CYCLES:
         return "";
     case EntityType::DHT22_TEMPERATURE:
     case EntityType::SYSTEM_TEMPERATURE:
@@ -137,6 +141,7 @@ constexpr int getDefaultPrecision(EntityType type)
     case EntityType::SHELLY_GEN3_PLUG_S:
     case EntityType::UPTIME:
     case EntityType::RSSI:
+    case EntityType::SWITCH_CYCLES:
     case EntityType::SYSTEM_HEAP_FREE:
     case EntityType::SYSTEM_NVS_FREE:
     case EntityType::SYSTEM_NOR_FREE:

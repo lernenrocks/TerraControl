@@ -18,6 +18,7 @@ namespace
             ASSERT_NE(relay, nullptr) << "no relay at position " << int(idx);
             relay->setDesiredOn(true);
             relay->setLastDecision(now);
+            device.setOnline(true, now); // offline devices only get status requests
         }
         static void reportOnline(ApDevice &device, unsigned long now)
         {

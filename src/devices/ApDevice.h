@@ -38,7 +38,7 @@ public:
     // a copy would share the entity pointers - both destructors would delete them
     ApDevice(const ApDevice &) = delete;
     ApDevice &operator=(const ApDevice &) = delete;
-    void erase();
+    static bool erase(uint8_t id);
     static ApDevice *recover(uint8_t id);
     static ApDevice *onboard(uint8_t id, JsonObjectConst data);
 
@@ -46,6 +46,7 @@ public:
     bool getMac(uint8_t *buffer, size_t len) const;
     bool getUsername(char *buffer, size_t len) const;
     bool getPassword(char *buffer, size_t len) const;
+    bool setPassword(const char *password);
     DeviceType getDeviceType() const;
     const char *getDeviceTypeString() const; // text literal from deviceTypeToString, safe to hold
     bool getName(char *buffer, size_t len) const;        // stored name, may be ""
@@ -70,12 +71,12 @@ public:
     void setLastTry(unsigned long now);
     long getUpdateTime()const;
     bool setUpdateTime(long updateTime);
-
     uint8_t getDueRequests(unsigned long now, ApDeviceRequest *requests, uint8_t max) const;
-    bool isStatusDue(unsigned long now) const;
+    bool isStatusDue(unsigned long now) const;    
     bool getStatusRequest(char *buffer, size_t len) const;
     void confirmRequest(const ApDeviceRequest &request, unsigned long now);
 
+    bool readSensor(float &value, bool raw, uint8_t entityIdx) const;
 private:
     explicit ApDevice(const uint8_t id);
     std::vector<EntityBase *> entities;

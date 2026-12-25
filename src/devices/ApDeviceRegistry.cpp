@@ -63,22 +63,15 @@ namespace ApDeviceRegistry
     bool create(JsonObjectConst data)
     {
         if (!data.containsKey("mac"))
-        {
             return false;
-        }
+        const char *deviceMac = data["mac"] | "";
+        uint8_t idx;
+        if (isMacUsed(deviceMac, &idx)) // known device e.g. user made factoryReset on Device
+            return devices[idx]->setPassword(data["password"] | "");
         if (NvsStorage::getFreeEntries() < 40)
         {
             Logger::log(Logger::ErrorLevel::ERROR, "not enough free nvs space.");
             return false;
-        }
-        const char *deviceMac = data["mac"] | "";
-        uint8_t idx;
-        if (isMacUsed(deviceMac, &idx)) // Duplicate check
-        {
-            remove(idx);
-            char msg[64] = {};
-            snprintf(msg, sizeof(msg), "removed duplicate Mac %s from device list", deviceMac);
-            Logger::log(Logger::ErrorLevel::WARN, msg);
         }
         if (getFreeSlots() == 0) // spacce left check
         {
@@ -108,8 +101,8 @@ namespace ApDeviceRegistry
     {
         if (id >= DEVICE_MAX)
             return false;
-        if (devices[id])
-            devices[id]->erase();
+        if (!ApDevice::erase(id))
+            return false;
         delete devices[id];
         devices[id] = nullptr;
         return true;
