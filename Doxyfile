@@ -8,6 +8,7 @@ GENERATE_LATEX         = NO
 INPUT                  = src README.md
 FILE_PATTERNS          = *.h *.cpp
 RECURSIVE              = YES
+IMAGE_PATH             = hardware
 USE_MDFILE_AS_MAINPAGE = README.md
 STRIP_FROM_PATH        = src
 STRIP_FROM_INC_PATH    = src
@@ -17,6 +18,9 @@ EXTRACT_ALL            = YES
 EXTRACT_STATIC         = YES
 BUILTIN_STL_SUPPORT    = YES
 WARN_IF_UNDOCUMENTED   = NO
+# Only parameters that are not obvious are documented
+WARN_IF_INCOMPLETE_DOC = NO
+QUIET                  = YES
 
 # HardwareVariant.h stops the build without a variant
 PREDEFINED             = VARIANT_DHT22X4_SOILX1

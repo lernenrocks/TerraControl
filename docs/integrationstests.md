@@ -69,6 +69,24 @@ Removing a device and onboarding a known one again have no user interface yet: c
 Measured: JSON document 1565 of 6144 bytes (Plug S), worker stack 3368 bytes left of 14336. After a
 MainUnit restart the plugs needed ~30 s to be online again (since 2026-12-25: 2-7 s, see above).
 
+### Before the merge of the refactoring sprint (2026-12-25)
+
+Test setup: 3 Plug S Gen3, lamp on device 0 with the test schedule (on below 28 °C, off from 30 °C, DHT22 on
+GPIO 27, failsafe 120 s), normal build. Changed since the last run: read timeout, `HttpClient`, minimum off time.
+
+| # | Test | Expected | 2026-12-25 |
+|---|---|---|---|
+| 1 | Start, plugs switched on later | all plugs online, `relay is on` | ✅ relay on 1 s after `dev 0 online` |
+| 2 | Relay on for longer than the failsafe | no `relay is off`, no `offline` | ✅ about 15 min |
+| 3 | Warm the sensor above 30 °C | `switch off`, `relay is off` within about 1 s | ✅ (30.0 °C, 1 s) |
+| 4 | Let it cool down | nothing between 30 and 28 °C, then `switch on` | ✅ (27.9 °C, relay on after 1 s) |
+| 5 | Whole run (17 min) | no `[WARN]`, no `[ERROR]`, no restart | ✅ |
+
+Measured: worker stack 2272 bytes left of 14336.
+
+Not covered here: the minimum off time after a plug dropped by itself (110 s passed before the relay was
+switched on again, so the 60 s never applied) - native test `DropWhileOfflineStartsThePause`.
+
 Still open: Power Strip Gen4 and Outdoor Plug S Gen3 (need their own templates), unknown MAC ignored.
 
 ---
