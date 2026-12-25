@@ -9,23 +9,43 @@ released their magic smoke. And if this accidentally turns out
 to be a solid foundation for a home automation system — well,
 that was definitely not the plan.*
 
+![Illustration: terrarium with sensors, lamp and pump on smart plugs, and a water tank on a scale](hardware/TerraControl_System_Overview.png)
+
 ## In Short
 
 TerraControl measures conditions inside a terrarium — temperature, humidity, soil moisture — and switches lighting, heating and irrigation accordingly. Everything runs locally on a small ESP32 microcontroller: no cloud account, no app subscription, no dependency on the home router.
 
 Because animals depend on it, the system is built around one principle: **when something fails, it fails safe.** A broken sensor never triggers the heating, and if the controller itself stops working, every switched device turns itself off after a set time.
 
-## Project Status
+*For an overview, read on to [Project Status](#project-status). After that it gets technical.*
 
-> **🚧 Redesign, core is running.** The `main` branch switches Shelly plugs over the ESP32's own access point, following a daily schedule per relay. There is no user interface yet: no web GUI, and no way to add a plug without writing code.
+## Why I Built This
 
-| | |
+I keep animals that depend on the right temperature, light and humidity. The controllers I used had one outlet for a timer and one for temperature. Everything else ended up on a power strip, an extension cord and another power strip, and the cables decided where things could go. Setting them up was tedious, and they knew only temperature: no soil moisture, no water level.
+
+One of them kept its time with a battery that was sealed in. When it ran empty, I had to drill it out, holder included, to replace it.
+
+What bothered me most: I found nothing that would warn me when something went wrong, and no way to look inside. I had to trust a closed box with living animals. I have not tried every system on the market, so this is my experience, not a verdict.
+
+The way out was a smart plug: Shelly plugs can be switched over plain HTTP, without any cloud. They also spare me from working on 230 V, which building with bare relays would have meant. That is how the project came to rely on Wi-Fi.
+
+The price for that: with a wired relay, switching is one line, `digitalWrite(PIN, HIGH)`. Here, the part that talks to the plugs and switches them reliably takes about 2,100 lines of code.
+
+Wi-Fi solves the cable problem, but it fails. That became the question behind this project: **how do you make up for an unreliable connection so well that you can trust it with animals?**
+
+What came out of it:
+
+| What I missed | What TerraControl does |
 |---|---|
-| **Works on `main`** *(hardware-tested 2026-12-25 with three Shelly Plug S Gen3)* | Daily schedule per relay: fixed on/off times or on demand by a measurement, with hysteresis and minimum on/off times; manual modes (`FORCED_ON`, `FORCED_OFF`); failsafe renewal keeps a relay on only while decisions keep coming, otherwise it drops by itself; plugs that disappear and come back are handled; measurements from the plugs (power, energy, temperature); local sensors (4× DHT22, soil moisture); clock from RTC and NTP; settings in flash (NVS) |
-| **Built, no user interface yet** | Adding and removing plugs, editing schedules, changing settings: the functions exist (schedules and plugs covered by unit tests), but nothing calls them until the REST API is there. Until then, a build switch stores a test schedule and the router credentials |
-| **Next** | REST API and web GUI |
-| **Original prototype** *(separate codebase)* | Has been running a terrarium rack for over a year, switching a wired relay box. Long-term operation exposed two failures that shaped this redesign: an unreliable SD card reader (replaced by NOR flash) and DHT22 sensors that report a plausible 0.0 °C after losing power (now detected as invalid) |
-| **Remote sensor node** *(prototype, [separate repo](https://github.com/lernenrocks/ESP32-C3_RemoteSensor))* | In use: an ESP32-C3 weighs the irrigation system's water tank (HX711 + load cell) and measures temperature and humidity (DHT22). Its web GUI runs on its own REST API — the same approach the MainUnit will use |
+| Free choice of where things go | Up to ten smart plugs and sensor nodes, connected by Wi-Fi |
+| More than temperature | Any measurement can switch a plug: humidity, soil moisture, water level *(sensor nodes: in progress)* |
+| Safety when something fails | Every plug turns itself off if the controller stops renewing the command |
+| A warning when something goes wrong | Firmly planned: monitoring that notifies the user |
+| A look inside | Open source, with the reasoning behind every decision |
+
+It was not the cheaper way: the parts have cost more than the box I could have bought, but they are far more flexible and capable.
+
+It started as an idea for my tutoring students. It has long outgrown that, and became my way of learning how to build software together with an AI without giving up the decisions.
 
 ## How It Works
 
@@ -73,14 +93,30 @@ Sensors are wired to the MainUnit or, for spots further away, to an ESP32-C3 sen
 
 **The failsafe:** every "on" command carries a timer. The plug switches itself off when the timer runs out, unless the MainUnit renews the command in time. The MainUnit only renews it while the controller keeps making valid decisions. A crashed controller or a lost Wi-Fi connection ends the same way: the plug turns off. So does a dead sensor, if the plug is switched on demand; fixed on and off times do not need a sensor and keep running.
 
+## Project Status
+
+> **🚧 The core is running, the user interface is next.** TerraControl switches smart plugs by daily schedules and measurements, tested on real hardware. It cannot be set up without programming yet.
+
+| | |
+|---|---|
+| **Works** *(hardware-tested 2026-12-25 with three Shelly Plug S Gen3)* | Daily schedule per plug, switching by local sensors, failsafe, plugs that disappear and come back, clock without internet |
+| **Built, not usable yet** | Adding and removing plugs, editing schedules, changing settings: the functions exist, the user interface is missing |
+| **Next** | REST API and web GUI |
+| **Firmly planned** | Notification when something goes wrong |
+
+**Two earlier steps are already in use:**
+- **The original prototype** *(separate codebase)* has been running a terrarium rack for over a year with a wired relay box. It exposed two failures that shaped this redesign: an unreliable SD card reader, and temperature sensors that report a plausible 0.0 °C after losing power.
+- **A remote sensor node** *([separate repo](https://github.com/lernenrocks/ESP32-C3_RemoteSensor))* weighs the irrigation system's water tank and measures temperature and humidity. Its web GUI is the model for the one of the MainUnit.
+
 ## Design Decisions
 
 The interesting part of this project is less *what* it does and more *why* it is built this way. A selection:
 
 - **Own access point instead of the home network.** The plugs live in an isolated network that only the MainUnit controls. No cloud, no exposure to the home network, no dependency on the router.
-- **Devices are identified by MAC address, not IP.** IP addresses change. Right before every request, the MainUnit looks up the device's current IP by its MAC in the access point's client list — nothing is cached. Each plug also has its own password (Digest Auth), so a different device on the same address answers with 401 and is never switched by mistake.
-- **Desired vs. reported state instead of a command queue.** The controller only states what it *wants* ("heating on"). The network worker compares that with what the plug *reports* and sends a command only if they differ. There are no queued commands that could pile up or arrive late. This is the same idea as device shadows in AWS IoT or openHAB's split of command and state.
+- **Devices are identified by MAC address, not IP.** The MAC is built into the device, IP addresses change. Right before every request, the MainUnit looks up the device's current IP by its MAC in the access point's client list — nothing is cached. Each plug also has its own password (checked with Digest Auth, which never sends the password itself), so a different device on the same address refuses the request instead of being switched by mistake.
+- **Desired vs. reported state instead of a command queue.** The controller only states what it *wants* ("heating on"). The network worker compares that with what the plug *reports* and sends a command only if they differ. There are no queued commands that could pile up or arrive late. Large platforms work the same way: AWS IoT keeps a desired and a reported state for every device ("device shadow"), openHAB separates command and state.
 - **No decision without a valid measurement.** A sensor that fails often still delivers a plausible-looking value. The prototype showed it: a DHT22 that loses its power supply keeps running parasitically over its data line, sends all-zero bytes with a valid checksum, and reports 0.0 °C — which would turn the heating on. Each sensor class checks its own failure patterns. When a value is invalid, the controller makes no decision and the failsafe takes over.
+- **Web GUI instead of a touch display.** The first plan was a touch display on the device. The web GUI of the sensor node turned out to be flexible enough, so the display was removed again: less hardware, less wiring, and every phone can operate it.
 - **Built to run for months.** Microcontrollers have little memory, and repeatedly allocating and freeing memory at runtime slowly fragments it until the device crashes — typically after weeks. TerraControl allocates memory only on rare user actions (adding a device, changing a schedule); recurring code paths use fixed buffers only.
 - **Device and entity are separate.** A physical device (e.g. a power strip, with one set of credentials) can hold several entities (four relays, power meters, a temperature sensor). Home Assistant and Zigbee2MQTT use the same split. So a device is polled once, not once per socket.
 - **Every value has exactly one writer.** The user sets the mode, the controller sets the desired state, the network worker records what the device reports. No two tasks ever write the same value, which makes the concurrency between tasks traceable.
@@ -143,7 +179,7 @@ Includes name the module (`#include "devices/ApDevice.h"`), so every file shows 
 - [ ] JSON config export/import
 - [ ] NOR flash logging
 - [ ] Onboarding wizard — add a factory-reset Shelly without touching its app
-- [ ] Monitoring — detect relays that don't follow, notify the user
+- [ ] **Monitoring** — detect relays that don't follow, notify the user
 - [ ] Own power consumption (INA219)
 - [ ] Flash encryption
 - [ ] Local SNTP server — lets the plugs dim their LEDs at night
@@ -231,7 +267,7 @@ Installed automatically by PlatformIO:
 
 Decisions are written down before they are built: what was decided, when, why, and which alternatives were rejected. When facts change, decisions get revisited — and the old reasoning stays visible. Recurring mistakes are collected in [`learnings/`](learnings/) (German), so they can be recognized in the next project.
 
-[Claude Code](https://claude.ai/code) (Anthropic) serves as a sparring partner: researching documented approaches in other projects, challenging architecture decisions, playing through failure scenarios, and reviewing code. The core classes I write myself, with Claude reviewing them. Claude implements smaller, clearly specified changes — refactorings, cleanups, tests — after I've approved the approach. The decisions are mine.
+[Claude Code](https://claude.ai/code) (Anthropic) serves as a sparring partner: researching documented approaches in other projects, challenging architecture decisions, playing through failure scenarios, and reviewing code. The core classes I write myself, with Claude reviewing them. Claude implements smaller, clearly specified changes — refactorings, cleanups, tests — and drafts documentation and code comments, after I've approved the approach. The decisions are mine.
 
 ## Feedback
 Questions and feedback are always welcome — feel free to open an issue.
