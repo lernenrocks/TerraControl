@@ -52,8 +52,22 @@ interrupted as well.
 
 Not yet tested on hardware: measurement from an `ApDevice` as input, switching by hand during a minimum time.
 
+### Before the merge of the controller sprint (2026-12-25)
+
+Test setup: 3 Plug S Gen3, lamp and daily schedule on device 0, build without `ONE_TIME_SETUP`.
+
+| # | Test | Expected | 2026-12-25 |
+|---|---|---|---|
+| 1 | Start | all plugs online as soon as they have connected | ✅ 2, 6 and 7 s after `setup done` (before: 30-32 s) |
+| 2 | Relay after the start | `relay is on` | ✅ 8 s after `setup done` |
+| 3 | Unplug a plug (device 2) | `dev 2 offline`, retries about every 30 s, others unaffected | ✅ offline after < 20 s, retries every 33 s |
+| 4 | Plug it back in | `dev 2 online` within about 30 s | ✅ |
+| 5 | No crash after >5 min | no restart, no unexpected lines | ✅ |
+
+Removing a device and onboarding a known one again have no user interface yet: covered by the native tests only.
+
 Measured: JSON document 1565 of 6144 bytes (Plug S), worker stack 3368 bytes left of 14336. After a
-MainUnit restart the plugs need ~30 s to reconnect to the access point.
+MainUnit restart the plugs needed ~30 s to be online again (since 2026-12-25: 2-7 s, see above).
 
 Still open: Power Strip Gen4 and Outdoor Plug S Gen3 (need their own templates), unknown MAC ignored.
 
