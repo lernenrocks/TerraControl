@@ -133,7 +133,7 @@ bool EntryList::fromCsv(const char *csv)
         ScheduleEntry entry;
         char *numberEnd;
         //csv example "v1\n28000,D,20\n36000,D,30\n48000,I,0\n" (start second, behavior, threshold)
-        // column 1:s start second
+        // column 1: start second
         if(!startsNumber(*pos))
             return false;
         unsigned long seconds = strtoul(pos, &numberEnd,10);
@@ -151,12 +151,12 @@ bool EntryList::fromCsv(const char *csv)
         if(!startsNumber(*pos))
             return false;
         entry.threshold = strtof(pos,&numberEnd);
-        if(*numberEnd != ',' && *numberEnd != '\n') //, for potential newer version, \n for EOF
+        if(*numberEnd != ',' && *numberEnd != '\n') // comma: more columns of a newer version follow
             return false;
         if(!put(entry))
             return false;
 
-        // skip colums added by newer versions by jumping to next line
+        // skip columns added by newer versions by jumping to next line
         pos = strchr(numberEnd, '\n');
         if(!pos)
             return false;

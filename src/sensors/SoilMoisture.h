@@ -7,6 +7,11 @@ static_assert(sizeof(CALIBRATE_KEY_DRY) - 1 <= SENSOR_KEY_NAME_MAX, "sensor key 
 constexpr const char CALIBRATE_KEY_WET[] = "cWet";
 static_assert(sizeof(CALIBRATE_KEY_WET) - 1 <= SENSOR_KEY_NAME_MAX, "sensor key name too long");
 
+/**
+ * @brief Capacitive soil moisture sensor at an analog pin, 0 % = dry, 100 % = wet as calibrated.
+ *
+ * Invalid without calibration and at the ends of the ADC range (short circuit or open pin).
+ */
 class SoilMoisture : public SensorBase
 {
 public:

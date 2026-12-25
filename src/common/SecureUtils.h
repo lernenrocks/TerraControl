@@ -1,6 +1,7 @@
 #pragma once
 #include <stddef.h>
 
+/** @brief Helpers for handling credentials in RAM. */
 namespace SecureUtils
 {
     /**

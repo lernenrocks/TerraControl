@@ -2,19 +2,20 @@
 
 #include <cstdint>
 
-//Tells where a measurement comes from, does not contain the
-//value, Stored in NVS as it is
-// @note never change the order
+/**
+ * @brief Tells where a measurement comes from, without holding the value.
+ * @note Stored in the NVS byte by byte: never change the order or the types.
+ */
 struct MeasurementRef
 {
     enum class Source : uint8_t
     {
-        NONE =0, //no sensor
-        LOCAL = 1,//wired sensor
-        REMOTE =2// measurement of an ApDeviceEntity
+        NONE =0, ///< no sensor
+        LOCAL = 1,///< wired sensor of the MainUnit
+        REMOTE =2///< measurement entity of an ApDevice
     };
     Source source = Source::NONE;
-    uint8_t localSensorId = UINT8_MAX; //sensor id at MainUnit
-    uint8_t remoteDeviceId = UINT8_MAX; //remote Device
-    uint8_t remoteEntityIdx = UINT8_MAX; // position of the measurement on remote Device
+    uint8_t localSensorId = UINT8_MAX; ///< sensor id at the MainUnit (HardwareVariant.h)
+    uint8_t remoteDeviceId = UINT8_MAX; ///< device id in the ApDeviceRegistry
+    uint8_t remoteEntityIdx = UINT8_MAX; ///< entity position of the measurement at that device
 };

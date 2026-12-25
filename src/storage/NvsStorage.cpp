@@ -189,7 +189,7 @@ namespace NvsStorage
         return true;
     }
     size_t getFreeEntries(){
-        //One page for 126 entries is always kept empty for nvs garbage collection
+        // one page (126 entries) is always kept empty for the garbage collection of the NVS
         nvs_stats_t stats={};
         if(nvs_get_stats(nullptr,&stats)!= ESP_OK)
             return 0;

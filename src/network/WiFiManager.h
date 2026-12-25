@@ -1,31 +1,44 @@
 #pragma once
 #include <Arduino.h>
-// WiFiManager - Neuaufbau
-// Minimale Struktur für ESP32 ohne angeschlossene Hardware
 
+/**
+ * @brief Connectivity only: own access point (Soft-AP) for the devices and connection to the home
+ *        router (STA) at the same time. After initWiFi() only the NetworkWorker calls it.
+ */
 namespace WiFiManager
 {
     /**
-     * @brief Startet den Soft-AP mit Gerätename und Passwort aus System, Modus AP+STA.
-     * @return true bei Erfolg, false wenn Gerätename oder Passwort nicht lesbar sind.
+     * @brief Starts the Soft-AP with device name and password from System, mode AP+STA.
+     * @return false if name or password are not readable or the Soft-AP did not start
      */
     bool initWiFi();
 
+    /**
+     * @brief Connects to or disconnects from the home router, following System::isStaMode().
+     *        Tries only every 30 s: constant reconnecting would disturb the devices at the Soft-AP.
+     */
     void syncStaConnection();
+    /**
+     * @brief Looks up the current IP of a device by its MAC in the client list of the Soft-AP.
+     *        Never cached: call it right before every request.
+     * @param mac 6 bytes
+     * @param buffer at least IP_LEN
+     * @return false if the device is not connected or has no IP yet
+     */
     bool resolveIp(const uint8_t *mac, char *buffer, size_t len);
 
     /**
-     * @brief Liest die aktuelle STA-Signalstärke.
-     * @param rssi Zielvariable für RSSI in dBm.
-     * @return true bei Erfolg, false wenn nicht verbunden.
+     * @brief Signal strength of the home router.
+     * @param rssi result in dBm
+     * @return false if not connected
      */
     bool getRssi(int &rssi);
 
     /**
-     * @brief Liest die aktuelle STA-IPv4-Adresse.
-     * @param buffer Zielpuffer für die IP als String.
-     * @param len Größe des Zielpuffers.
-     * @return true bei Erfolg, false wenn nicht verbunden.
+     * @brief Own IPv4 address in the home network.
+     * @param buffer at least IP_LEN
+     * @param len size of the buffer
+     * @return false if not connected
      */
     bool getLocalIp(char *buffer, size_t len);
 

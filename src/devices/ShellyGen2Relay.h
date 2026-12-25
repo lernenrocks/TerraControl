@@ -6,6 +6,10 @@
 #include "ArduinoJson.h"
 
 
+/**
+ * @brief Switch output of every Shelly with the Gen2/Gen3 RPC API (Plug S, Power Strip, ...).
+ *        Failsafe: "toggle_after" of Switch.Set.
+ */
 class ShellyGen2Relay : public ApDeviceRelayBase
 {
 public:

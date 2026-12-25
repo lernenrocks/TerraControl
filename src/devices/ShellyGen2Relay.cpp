@@ -54,7 +54,7 @@ bool ShellyGen2Relay::applyResponse(JsonObjectConst data)
     JsonVariantConst mine = data[key];
     JsonVariantConst output = mine["output"];
     if (mine.isNull())
-        return false; // Index passt nicht zur Antwort, keinen Zustand raten
+        return false; // no such output in the response, never guess a state
     if(!output.is<bool>())
         return false;
      markSwitchState(output.as<bool>());

@@ -20,7 +20,7 @@
  *   times are millis() since boot; the log shows changes only, plus [WARN] for a failed request
  *
  * Expected behaviour (check in the log and on the load)
- *     0 s  AUTO        nothing is switched, devices come online (~30 s after a MainUnit
+ *     0 s  AUTO        nothing is switched, devices come online (a few seconds after a MainUnit
  *                      restart, the Shellys have to reconnect to the AP)
  *    30 s  FORCED_ON   "switch on (FORCED_ON)", then "relay is on"
  *  30-120 s            stays on for 90 s although the failsafe is 30 s: the
