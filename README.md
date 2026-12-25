@@ -67,11 +67,11 @@ An ESP32 sits at the heart of the system as the **MainUnit**. It runs its own Wi
 
 Through the home router, the MainUnit gets the current time (NTP), and the web GUI for setting up the control will be reachable from the home network. A battery-backed clock (RTC) keeps the time when the router or the power is gone. Without a router, the user will connect directly to the MainUnit's access point and set the time by hand.
 
-Sensors are wired to the MainUnit or, for spots further away, to an ESP32-C3 sensor node that reports over the access point. The network worker then makes the plugs match the decisions of the controller.
+Sensors are wired to the MainUnit or, for spots further away, to an ESP32-C3 sensor node that reports over the access point. Once per second, the controller decides for every plug whether it should be on or off. The network worker then makes the plugs match that decision.
 
 **The daily schedule:** every relay has its own. An entry applies from its start time until the next one begins and says *on*, *off* or *on demand*. On demand means a measurement decides: heating, for example, goes on below 28 °C and off at 30 °C. The upper value can differ per entry, so day and night get their own temperature. Minimum on and off times protect lamps and pumps from rapid switching.
 
-**The failsafe:** every "on" command carries a timer. The plug switches itself off when the timer runs out, unless the MainUnit renews the command in time. The MainUnit only renews it while the controller keeps making valid decisions. A crashed controller, a dead sensor or a lost Wi-Fi connection all end the same way: the plug turns off.
+**The failsafe:** every "on" command carries a timer. The plug switches itself off when the timer runs out, unless the MainUnit renews the command in time. The MainUnit only renews it while the controller keeps making valid decisions. A crashed controller or a lost Wi-Fi connection ends the same way: the plug turns off. So does a dead sensor, if the plug is switched on demand; fixed on and off times do not need a sensor and keep running.
 
 ## Design Decisions
 
