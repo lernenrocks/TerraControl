@@ -142,6 +142,9 @@ bool ApDeviceRelayBase::getDueRequest(unsigned long now, ApDeviceRequest &reques
     }
     if (!fresh) // soll an, aber Controller entscheidet nicht mehr
         return false;
+    // The plug may have dropped by itself: the worker sees that before the controller's next tick
+    if (!_actualOn && _mode == RelayMode::AUTO && !isMinTimeOver(now))
+        return false;
     const bool due = _actualOn ? renewDue : pauseOver; // an: Erneuerung fällig? aus: Pause vorbei?
     if (due)
         return buildSwitchRequest(true, request.uri, sizeof(request.uri));
@@ -173,7 +176,7 @@ void ApDeviceRelayBase::markSwitchState(bool on)
 
 bool ApDeviceRelayBase::isMinTimeOver(unsigned long now) const
 {
-    if(_lastChange==0)// never switched since boot
+    if (_lastChange == 0) // never switched since boot
         return true;
     const int minSeconds = _actualOn ? _minOnSeconds : _minOffSeconds;
     return now - _lastChange >= static_cast<unsigned long>(minSeconds) * 1000UL;

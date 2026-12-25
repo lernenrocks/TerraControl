@@ -368,8 +368,10 @@ TEST_F(ControllerSchedules, InvalidClockStopsOnlyAuto)
 }
 
 // ---------- minimum times ----------
-// The heating relay LOCAL together with a simulated plug: second by second controller, worker
-// (same order as NetworkWorker::processDevice()) and the plug's own toggle_after.
+// The heating relay LOCAL together with a simulated plug: second by second the plug's own
+// toggle_after, the controller and the worker (same order as NetworkWorker::processDevice()).
+// The worker runs several times per controller tick, as on the ESP32: it may see a change of
+// the plug and act on it before the controller decides again.
 namespace
 {
     class ControllerMinTimes : public ControllerSchedules
@@ -408,7 +410,8 @@ namespace
                 if (plugOn && now - plugTimer >= toggleAfter * 1000UL)
                     plugOn = false;
                 Controller::update(now, NOON);
-                worker();
+                for (int cycle = 0; cycle < WORKER_CYCLES_PER_TICK; cycle++)
+                    worker();
                 if (plugOn != before && first < 0)
                     first = s;
             }
@@ -442,6 +445,7 @@ namespace
             if (count > 0)
                 device->confirmRequest(requests[0], now);
         }
+        static constexpr int WORKER_CYCLES_PER_TICK = 3;
         unsigned long now = T;
         bool plugOn = false;
         bool reachable = true;
@@ -454,7 +458,7 @@ namespace
 TEST_F(ControllerMinTimes, PauseIsKeptBeforeSwitchingOnAgain)
 {
     cold();
-    EXPECT_EQ(run(30), 2) << "first the status, then on without waiting";
+    EXPECT_EQ(run(30), 1) << "status and switching on within the same tick, no waiting";
     hot();
     EXPECT_LE(run(1), 1);
     EXPECT_FALSE(plugOn);
@@ -498,7 +502,7 @@ TEST_F(ControllerMinTimes, ManualSwitchingNeverWaits)
 {
     minTimes(600, 600, 300);
     mode(RelayMode::FORCED_ON);
-    EXPECT_EQ(run(5), 2); // first the status
+    EXPECT_EQ(run(5), 1);
     run(10);
     mode(RelayMode::FORCED_OFF);
     EXPECT_EQ(run(5), 1);
@@ -528,7 +532,7 @@ TEST_F(ControllerMinTimes, RebootWithRelayOffDoesNotWait)
     ASSERT_FALSE(plugOn);
     reboot();
     cold();
-    EXPECT_EQ(run(20), 2);
+    EXPECT_EQ(run(20), 1);
 }
 
 TEST_F(ControllerMinTimes, OfflineDeviceComesBack)
