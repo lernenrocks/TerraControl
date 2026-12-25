@@ -3,7 +3,6 @@
 
 #define TCP_MAX_TIME 5000UL // 5s Versuch Daten über TCP zu empfangen
 #define URL_PATH_LEN 128                // Länge für einen URL Puffer
-#define HTTP_RESPONSE_LINE_BUFFER_LEN 512
 #define KEY_BUFFER_MAX 64 // Buffer für Value
 #define HTTP_HEADER_LINE_MAX 128
 
@@ -11,6 +10,8 @@ namespace HttpClient{
         /**
      * @brief Liest eine Zeile aus dem WiFiClient-Stream.
      *        Liest bis \\n, überspringt \\r, terminiert mit \\0.
+     *        Always consumes the whole line: what does not fit into the buffer is dropped.
+     *        Gives up after TCP_MAX_TIME per line.
      * @param client  Geöffneter WiFiClient-Stream.
      * @param buffer  Zielpuffer.
      * @param bufferSize Größe des Puffers inkl. Nullterminator.

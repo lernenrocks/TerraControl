@@ -74,7 +74,7 @@ namespace
                 vTaskDelay(pdMS_TO_TICKS(50));
             // getStatus and cleanup
             WiFiClient client;
-            client.setTimeout(TCP_MAX_TIME / 1000);
+            client.setTimeout(TCP_MAX_TIME);// milliseconds since Arduino core 3
             if (DigestAuth::digestAuthRequest(ip, statusUri, user, password, client) == 200)
                 ok = !deserializeJson(doc, client); // deserialize true means error.
             client.stop();

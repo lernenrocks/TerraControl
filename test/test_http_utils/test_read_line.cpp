@@ -42,16 +42,16 @@ TEST(ReadLine, EmptyLine)
     EXPECT_EQ(len, 0u);
 }
 
-// A full buffer ends the line early - the rest stays in the stream and comes with the next call.
+// The rest of a line that does not fit is dropped, the next call starts with the next line.
 TEST(ReadLine, BufferFull)
 {
-    FakeStream stream("ABCDE\r\n");
+    FakeStream stream("ABCDE\r\nFG\r\n");
     char buf[4]; // room for 3 characters + \0
     size_t len = HttpClient::readLine(stream, buf, sizeof(buf));
     EXPECT_STREQ(buf, "ABC");
     EXPECT_EQ(len, 3u);
     len = HttpClient::readLine(stream, buf, sizeof(buf));
-    EXPECT_STREQ(buf, "DE");
+    EXPECT_STREQ(buf, "FG");
     EXPECT_EQ(len, 2u);
 }
 
