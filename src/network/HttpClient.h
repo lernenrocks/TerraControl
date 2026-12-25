@@ -1,42 +1,43 @@
 #pragma once
 #include <WiFiClient.h>
 
-#define TCP_MAX_TIME 5000UL // 5s Versuch Daten über TCP zu empfangen
-#define URL_PATH_LEN 128                // Länge für einen URL Puffer
-#define HTTP_RESPONSE_LINE_BUFFER_LEN 512
-#define KEY_BUFFER_MAX 64 // Buffer für Value
+#define TCP_MAX_TIME 5000UL ///< ms, limit for reading a line or the headers
+#define URL_PATH_LEN 128                ///< buffer for a URL path
+#define KEY_BUFFER_MAX 64 ///< buffer for a header field name
 #define HTTP_HEADER_LINE_MAX 128
 
+/** @brief Minimal HTTP client for GET requests directly on WiFiClient: stack buffers only, no heap. */
 namespace HttpClient{
-        /**
-     * @brief Liest eine Zeile aus dem WiFiClient-Stream.
-     *        Liest bis \\n, überspringt \\r, terminiert mit \\0.
-     * @param client  Geöffneter WiFiClient-Stream.
-     * @param buffer  Zielpuffer.
-     * @param bufferSize Größe des Puffers inkl. Nullterminator.
-     * @return Anzahl gelesener Zeichen (0 = Leerzeile oder kein Inhalt).
+    /**
+     * @brief Reads one line from the stream: up to \\n, without \\r, terminated with \\0.
+     *        Always consumes the whole line: what does not fit into the buffer is dropped.
+     *        Gives up after TCP_MAX_TIME per line.
+     * @param client     open connection
+     * @param buffer     destination
+     * @param bufferSize size of the buffer incl. terminator
+     * @return number of characters stored (0 = empty line or nothing received)
      */
     size_t readLine(WiFiClient &client, char *buffer, size_t bufferSize);
 
     /**
-     * @brief Sendet einen HTTP GET Request und liest die Response-Header.
-     *        Stream liegt am Body bei Rückgabe.
-     * @param ip         Ziel-IP als null-terminierter String.
-     * @param uri        Pfad ohne führenden Slash (z.B. "rpc/Shelly.GetStatus").
-     * @param client     Geöffneter WiFiClient — gehört dem Caller.
-     * @param authHeader Optionaler Authorization-Header, nullptr für unauthentifizierte Requests.
-     * @return HTTP-Statuscode, -1 bei Verbindungsfehler.
+     * @brief Sends a GET request and reads all response headers.
+     *        The stream stands at the body afterwards.
+     * @param ip         target IP
+     * @param uri        path without leading slash (e.g. "rpc/Shelly.GetStatus")
+     * @param client     owned by the caller
+     * @param authHeader value of the Authorization header, nullptr for none
+     * @return HTTP status code; -1 on a connection error, 0 or -1 if no status line was received
      */
     int get(const char *ip, const char *uri, WiFiClient &client, const char *authHeader = nullptr);
 
     /**
      * @brief Sends a GET request and reads only the status line.
-     *        Remaining response headers stay in the stream for the caller to read.
-     * @param ip         Target IP as null-terminated string.
-     * @param uri        Path without leading slash.
-     * @param client     Open WiFiClient — owned by caller.
-     * @param authHeader Optional Authorization header, nullptr for unauthenticated requests.
-     * @return HTTP status code, -1 on connection error, 0 if no status line received.
+     *        The response headers stay in the stream for the caller.
+     * @param ip         target IP
+     * @param uri        path without leading slash
+     * @param client     owned by the caller
+     * @param authHeader value of the Authorization header, nullptr for none
+     * @return HTTP status code; -1 on a connection error, 0 or -1 if no status line was received
      */
     int sendGet(const char *ip, const char *uri, WiFiClient &client, const char *authHeader = nullptr);
 }

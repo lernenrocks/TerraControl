@@ -130,19 +130,22 @@ bool ApDeviceRelayBase::getDueRequest(unsigned long now, ApDeviceRequest &reques
     if (_lastDecision == 0)
         return false;
     const bool neverSent = _lastSwitchSent == 0;                                                                               // after boot
-    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;                                                             // sensor value not old
-    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS;                                               // pause between requests prevents polling
-    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2; // renewDue refresh toggle_after
+    const bool fresh = now - _lastDecision <= DECISION_MAX_AGE_MS;                                                             // controller still decides
+    const bool pauseOver = neverSent || now - _lastSwitchSent >= RETRY_PAUSE_MS;                                               // do not repeat a failed request at once
+    const bool renewDue = neverSent || now - _lastSwitchSent >= static_cast<unsigned long>(getFailsafeSeconds()) * 1000UL / 2; // renew at half of the failsafe time
     request.entityIdx = getIndex();
-    if (!_desiredOn) // soll aus
+    if (!_desiredOn) // should be off
     {
         if (_actualOn && pauseOver)
             return buildSwitchRequest(false, request.uri, sizeof(request.uri));
         return false;
     }
-    if (!fresh) // soll an, aber Controller entscheidet nicht mehr
+    if (!fresh) // should be on, but the controller has stopped deciding
         return false;
-    const bool due = _actualOn ? renewDue : pauseOver; // an: Erneuerung fällig? aus: Pause vorbei?
+    // The plug may have dropped by itself: the worker sees that before the controller's next tick
+    if (!_actualOn && _mode == RelayMode::AUTO && !isMinTimeOver(now))
+        return false;
+    const bool due = _actualOn ? renewDue : pauseOver; // on: renewal due? off: pause over?
     if (due)
         return buildSwitchRequest(true, request.uri, sizeof(request.uri));
     return false;
@@ -173,7 +176,7 @@ void ApDeviceRelayBase::markSwitchState(bool on)
 
 bool ApDeviceRelayBase::isMinTimeOver(unsigned long now) const
 {
-    if(_lastChange==0)// never switched since boot
+    if (_lastChange == 0) // never switched since boot
         return true;
     const int minSeconds = _actualOn ? _minOnSeconds : _minOffSeconds;
     return now - _lastChange >= static_cast<unsigned long>(minSeconds) * 1000UL;

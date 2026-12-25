@@ -7,6 +7,38 @@
 #include "devices/EntityType.h"
 #include "devices/ShellyGen2Relay.h"
 
+namespace
+{
+    enum class EntityClass : uint8_t
+    {
+        NONE, // no class in this firmware
+        SHELLY_GEN2_RELAY,
+        SENSOR
+    };
+
+    // The only place that says which class handles an EntityType. Boot and onboarding both use
+    // it: a type known to one of them only would be lost after the next restart.
+    EntityClass entityClassOf(EntityType type)
+    {
+        switch (type)
+        {
+        case EntityType::SHELLY_GEN2_RELAY: // fall through
+        case EntityType::SHELLY_GEN3_RELAY:
+        case EntityType::SHELLY_GEN3_PLUG_S:
+            return EntityClass::SHELLY_GEN2_RELAY;
+        case EntityType::POWER:
+        case EntityType::ENERGY:
+        case EntityType::TEMPERATURE:
+        case EntityType::UPTIME:
+        case EntityType::RSSI:
+        case EntityType::SWITCH_CYCLES:
+            return EntityClass::SENSOR;
+        default:
+            return EntityClass::NONE;
+        }
+    }
+}
+
 ApDevice::ApDevice(const uint8_t id) : _id(id) {}
 
 ApDevice *ApDevice::recover(uint8_t id)
@@ -108,44 +140,32 @@ EntityBase *ApDevice::recoverEntity(EntityType type, uint8_t idx)
 {
     char ns[NvsStorage::NVS_KEY_LEN] = {};
     nvsNamespace(_id, ns, sizeof(ns));
-    switch (type)
+    switch (entityClassOf(type))
     {
-    case EntityType::SHELLY_GEN2_RELAY: // fall through
-    case EntityType::SHELLY_GEN3_RELAY:
-    case EntityType::SHELLY_GEN3_PLUG_S:
+    case EntityClass::SHELLY_GEN2_RELAY:
         return ShellyGen2Relay::recover(ns, idx, type);
-    case EntityType::POWER:
-    case EntityType::ENERGY:
-    case EntityType::TEMPERATURE:
-    case EntityType::UPTIME:
-    case EntityType::RSSI:
-    case EntityType::SWITCH_CYCLES:
+    case EntityClass::SENSOR:
         return ApDeviceSensor::recover(ns, idx, type);
-    default:
+    case EntityClass::NONE:
         return nullptr;
     }
+    return nullptr;
 }
 EntityBase *ApDevice::onboardEntity(JsonObjectConst data, uint8_t idx)
 {
     EntityType type = entityTypeFromString(data["type"] | "");
     char ns[NvsStorage::NVS_KEY_LEN] = {};
     nvsNamespace(_id, ns, sizeof(ns));
-    switch (type)
+    switch (entityClassOf(type))
     {
-    case EntityType::SHELLY_GEN2_RELAY: // fall through
-    case EntityType::SHELLY_GEN3_RELAY:
-    case EntityType::SHELLY_GEN3_PLUG_S:
+    case EntityClass::SHELLY_GEN2_RELAY:
         return ShellyGen2Relay::onboard(ns, idx, type, data);
-    case EntityType::POWER:
-    case EntityType::ENERGY:
-    case EntityType::TEMPERATURE:
-    case EntityType::UPTIME:
-    case EntityType::RSSI:
-    case EntityType::SWITCH_CYCLES:
+    case EntityClass::SENSOR:
         return ApDeviceSensor::onboard(ns, idx, type, data);
-    default:
+    case EntityClass::NONE:
         return nullptr;
     }
+    return nullptr;
 }
 // Onboarding: builds a new device from the JSON the worker assembled:
 // {
@@ -229,9 +249,9 @@ bool ApDevice::erase(uint8_t id)
     return NvsStorage::clearNamespace();
 }
 
-// The device answered a status request: it is reachable. MAC verification happens
-// in the NetworkWorker before this is called - by the time applyResponse() runs, the
-// caller has already confirmed this response really came from this device.
+// The device answered a status request: it is reachable. The MAC in the response is not checked:
+// resolveIp() looks up the IP by MAC right before the request, and another device at that IP
+// would fail the Digest Auth. Each entity checks on its own whether the data fits.
 bool ApDevice::applyResponse(JsonObjectConst data, unsigned long now)
 {
     setOnline(true, now);

@@ -3,6 +3,12 @@
 #include "sensors/SensorBase.h"
 #include <DHT.h>
 
+/**
+ * @brief Temperature of a DHT22. Shares the DHT object with the DHT22Humidity at the same pin.
+ *
+ * Invalid if the humidity of the same reading is exactly 0.0, see DHT22Humidity: 0.0 degrees alone
+ * could be real, but would turn the heating on if the sensor has failed.
+ */
 class DHT22Temperature : public SensorBase
 {
 public:

@@ -1,0 +1,26 @@
+# Generates the code documentation: run "doxygen" in the project folder,
+# then open docs/doxygen/html/index.html. Everything not listed here keeps its default.
+PROJECT_NAME           = TerraControl
+PROJECT_BRIEF          = "ESP32 firmware for terrarium control with Shelly plugs"
+OUTPUT_DIRECTORY       = docs/doxygen
+GENERATE_LATEX         = NO
+
+INPUT                  = src README.md
+FILE_PATTERNS          = *.h *.cpp
+RECURSIVE              = YES
+IMAGE_PATH             = hardware
+USE_MDFILE_AS_MAINPAGE = README.md
+STRIP_FROM_PATH        = src
+STRIP_FROM_INC_PATH    = src
+
+# Show functions without a comment as well
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+BUILTIN_STL_SUPPORT    = YES
+WARN_IF_UNDOCUMENTED   = NO
+# Only parameters that are not obvious are documented
+WARN_IF_INCOMPLETE_DOC = NO
+QUIET                  = YES
+
+# HardwareVariant.h stops the build without a variant
+PREDEFINED             = VARIANT_DHT22X4_SOILX1

@@ -293,7 +293,7 @@ namespace Clock
         t.tm_sec = local.second;
         t.tm_isdst = -1; // let the time zone rules decide on daylight saving time
         const time_t result = mktime(&t);
-        if (result == -1) // not representable (32-bit time_t: after 2038)
+        if (result == -1) // not representable
             return false;
         // mktime() silently normalises (31.02. -> 03.03.): a changed date means invalid input.
         // Hour/minute are not compared: in the spring gap mktime() shifts them (02:30 -> 03:30).

@@ -2,7 +2,6 @@
 #include <stdint.h>
 #include <Arduino.h>
 #include "network/WiFiManager.h"
-#include "wifi_config.h"
 #include "network/DigestAuth.h"
 #include "network/HttpClient.h"
 #include "system/System.h"
@@ -12,8 +11,6 @@
 #include "esp_wifi.h"
 #include "esp_wifi_ap_get_sta_list.h" // ESP-IDF 5: replaces esp_netif_sta_list.h
 constexpr unsigned long WIFI_RETRY_INTERVAL = 30000; /**< @brief 30 second try to connect to STA */
-
-#define URI_LEN 64
 
 namespace WiFiManager
 {

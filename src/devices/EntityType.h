@@ -10,30 +10,30 @@
  */
 enum class EntityType : uint8_t
 {
-    NONE = 0, /** <@brief empty slot */
+    NONE = 0, /**< empty slot */
 
-    SHELLY_GEN2_RELAY = 1,  /** <@brief switch output of a Shelly Gen2 */
-    SHELLY_GEN3_RELAY = 2,  /** <@brief switch output of a Shelly Gen3 */
-    SHELLY_GEN3_PLUG_S = 3, /** <@brief switch output of a Shelly Gen3 Plug S */
-    DHT22_TEMPERATURE = 32, /** <@brief Temperature from DHT22 Sensor */
-    DHT22_HUMIDITY = 33,    /** <@brief Humidity from DHT22 Sensor */
-    SOIL_MOISTURE = 34,     /** <@brief capacitive Soil Moisture Sensor */
+    SHELLY_GEN2_RELAY = 1,  /**< switch output of a Shelly Gen2 */
+    SHELLY_GEN3_RELAY = 2,  /**< switch output of a Shelly Gen3 */
+    SHELLY_GEN3_PLUG_S = 3, /**< switch output of a Shelly Gen3 Plug S */
+    DHT22_TEMPERATURE = 32, /**< Temperature from DHT22 Sensor */
+    DHT22_HUMIDITY = 33,    /**< Humidity from DHT22 Sensor */
+    SOIL_MOISTURE = 34,     /**< capacitive Soil Moisture Sensor */
 
     // measurements of an ApDevice (ApDeviceSensor) - one type per measured quantity,
     // the type decides the default unit and precision
-    POWER = 40,       /** <@brief active power in W (Shelly switch:N/apower) */
-    ENERGY = 41,      /** <@brief energy counter in Wh (Shelly switch:N/aenergy/total) */
-    TEMPERATURE = 42, /** <@brief temperature in °C (Shelly switch:N/temperature/tC) */
-    UPTIME = 43,      /** <@brief device uptime in s (Shelly sys/uptime) */
-    RSSI = 44,        /** <@brief WiFi signal strength in dBm (Shelly wifi/rssi) */
-    SWITCH_CYCLES = 45, /** <@brief relay wear: switched off -> on (Shelly switch:N/counts/switch_on, firmware 2.0.0 or newer) */
+    POWER = 40,       /**< active power in W (Shelly switch:N/apower) */
+    ENERGY = 41,      /**< energy counter in Wh (Shelly switch:N/aenergy/total) */
+    TEMPERATURE = 42, /**< temperature in °C (Shelly switch:N/temperature/tC) */
+    UPTIME = 43,      /**< device uptime in s (Shelly sys/uptime) */
+    RSSI = 44,        /**< WiFi signal strength in dBm (Shelly wifi/rssi) */
+    SWITCH_CYCLES = 45, /**< relay wear: switched off -> on (Shelly switch:N/counts/switch_on, firmware 2.0.0 or newer) */
 
-    SYSTEM_TEMPERATURE = 64, /** <@brief temperature of the MainUnit itself */
-    SYSTEM_HEAP_FREE = 65,   /** <@brief free heap */
-    SYSTEM_NVS_FREE = 66,    /** <@brief free space in the NVS */
-    SYSTEM_NOR_FREE = 67,    /** <@brief free space in the NOR flash (logging) */
+    SYSTEM_TEMPERATURE = 64, /**< temperature of the MainUnit itself */
+    SYSTEM_HEAP_FREE = 65,   /**< free heap */
+    SYSTEM_NVS_FREE = 66,    /**< free space in the NVS */
+    SYSTEM_NOR_FREE = 67,    /**< free space in the NOR flash (logging) */
 
-    RTC_TEMPERATURE = 90 /** <@brief temperature of the rtc */
+    RTC_TEMPERATURE = 90 /**< temperature of the rtc */
 };
 
 constexpr const char *entityTypeToString(EntityType type)
@@ -80,8 +80,10 @@ constexpr const char *entityTypeToString(EntityType type)
     return "unknown";
 }
 
-// JSON uses the same text as entityTypeToString, so there is only one list of names.
-// Returns NONE if the text is not a known type.
+/**
+ * @brief JSON uses the same text as entityTypeToString, so there is only one list of names.
+ * Returns NONE if the text is not a known type.
+ */
 inline EntityType entityTypeFromString(const char *text)
 {
     if (!text)

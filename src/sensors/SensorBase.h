@@ -5,21 +5,34 @@
 #include "common/SensorConfigKeys.h"
 #include <atomic>
 
-// Specific to SensorBase's own id/type tracking - not shared with RelaySensorBase,
-// which gets its index/type from EntityBase/the owning ApDevice instead.
+/** @brief Only for local sensors - ApDeviceSensor gets index and type from EntityBase. */
 constexpr const char CONFIG_KEY_SENSOR_TYPE[] = "type";
 constexpr const char CONFIG_KEY_SENSOR_ID[] = "id";
-// NVS layout: all local sensors share one namespace, every key prefixed with the sensor id
-// ("s<id>_<key>", e.g. "s3_scale") - the number of namespaces does not grow with the sensors.
+/**
+ * @brief NVS layout: all local sensors share one namespace, every key prefixed with the sensor id
+ * ("s<id>_<key>", e.g. "s3_scale") - the number of namespaces does not grow with the sensors.
+ */
 constexpr const char SENSOR_NVS_NAMESPACE[] = "sensors";
 
-/** @brief Abstract base class for all sensors */
+/**
+ * @brief Base class for all wired sensors: name, scale, offset, precision and unit.
+ *
+ * A concrete class implements readRaw() and has to recognise the failure patterns of its sensor
+ * there - some fail with a plausible value. An invalid value must never be reported as valid,
+ * switching decisions depend on it.
+ * Settings are mirrored in RAM; setters write the NVS first and the RAM only on success.
+ */
 class SensorBase
 {
 public:
     SensorBase(uint8_t sensorId, const char *type, int defaultPrecision, const char *defaultUnit);
     virtual ~SensorBase() = default;
 
+    /**
+     * @brief Reads the sensor and applies scale and offset.
+     * @param raw true: without scale and offset
+     * @return false if the reading is invalid
+     */
     bool read(float &value, bool raw, unsigned long now);
 
     virtual bool getCalibrationJson(char *buffer, size_t len) = 0;
@@ -42,11 +55,14 @@ public:
     const char *getType() const;
     uint8_t getSensorId() const;
 
+    /** @brief Time (millis()) of the last valid reading, 0: none since boot. */
     unsigned long getLastValid() const;
 
 protected:
-    // Builds this sensor's prefixed key ("s<id>_<key>") into a buffer of NvsStorage::NVS_KEY_LEN.
-    // Cannot fail: every key name is checked by a static_assert (SensorConfigKeys.h).
+    /**
+     * @brief Builds this sensor's prefixed key ("s<id>_<key>") into a buffer of NvsStorage::NVS_KEY_LEN.
+     * Cannot fail: every key name is checked by a static_assert (SensorConfigKeys.h).
+     */
     void nvsKey(const char *key, char *buffer, size_t len) const;
 
 private:
@@ -58,7 +74,9 @@ private:
     int _precision = 0;
     char _unit[SENSOR_UNIT_LEN] = {};
     std::atomic<unsigned long> _lastValid=0ul;
+    /** @brief Reads the unscaled value. false if it is invalid. */
     virtual bool readRaw(float &buffer) = 0;
+    /** @brief Loads the settings and stores the default for every missing one. */
     void ensureDefaults(int defaultPrecision, const char *defaultUnit);
 
 };

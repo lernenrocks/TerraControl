@@ -73,7 +73,7 @@ namespace ApDeviceRegistry
             Logger::log(Logger::ErrorLevel::ERROR, "not enough free nvs space.");
             return false;
         }
-        if (getFreeSlots() == 0) // spacce left check
+        if (getFreeSlots() == 0)
         {
             Logger::log(Logger::ErrorLevel::ERROR, "no space left for more Devices");
             return false;

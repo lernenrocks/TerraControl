@@ -1,26 +1,26 @@
 #pragma once
 
 /**
- * @brief HTTP Digest Authentication für Shelly Gen2/3 Geräte.
+ * @brief HTTP Digest Authentication (SHA-256), client role, on top of HttpClient.
  *
- * Implementiert den zweistufigen SHA-256 Digest Auth Handshake
- * über direktes TCP (WiFiClient), ohne HTTPClient oder Arduino String.
- * Alle Puffer liegen auf dem Stack.
+ * Transport only: knows neither Shelly commands nor MAC addresses. Stack buffers only, no heap.
  */
 namespace DigestAuth
 {
 
     /**
-     * @brief Sendet einen zweistufigen HTTP Digest Authentication GET-Request.
+     * @brief Sends an authenticated GET request in two steps. The stream stands at the body afterwards.
      *
-     * 1. Stufe: Request ohne Credentials → Server antwortet mit 401 + WWW-Authenticate Header
-     * 2. Stufe: Berechnet SHA-256 Hashes (ha1, ha2, response) und sendet autorisierten Request
-     *
-     * @param ip      IP-Adresse des Ziels, z.B. "192.168.2.227"
-     * @param uri     URL-Pfad ohne führenden Schrägstrich, z.B. "relay/0?turn=on"
-     * @param user    Benutzername als Klartext
-     * @param password Passwort als Klartext
-     * @return HTTP-Statuscode der zweiten Antwort (z.B. 200), -1 bei Verbindungsfehler
+     * 1. request without credentials, the device answers 401 with realm and nonce
+     * 2. request with the computed response hash
+     * @warning The first request already carries the full URI: a device without authentication would
+     *          execute the command right then.
+     * @param ip         target IP
+     * @param uri        path without leading slash
+     * @param user       user name
+     * @param password   plain text, the caller wipes it afterwards (SecureUtils::ensureZero())
+     * @param wifiClient owned by the caller
+     * @return HTTP status code of the second response, -1 on a connection error or without a challenge
      */
     int digestAuthRequest(const char *ip, const char *uri,
                           const char *user, const char *password, WiFiClient &wifiClient);

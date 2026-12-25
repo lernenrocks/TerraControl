@@ -12,11 +12,11 @@
  */
 enum class DeviceType : uint8_t
 {
-    NONE = 0, /** <@brief empty slot */
+    NONE = 0, /**< empty slot */
 
-    SHELLY_GEN2 = 1, /** <@brief Shelly with the Gen2/Gen3 RPC API (e.g. Plug S Gen3, Power Strip Gen4) */
+    SHELLY_GEN2 = 1, /**< Shelly with the Gen2/Gen3 RPC API (e.g. Plug S Gen3, Power Strip Gen4) */
 
-    C3_NODE = 32 /** <@brief own ESP32-C3 sensor node */
+    C3_NODE = 32 /**< own ESP32-C3 sensor node */
 };
 
 constexpr const char *deviceTypeToString(DeviceType type)
@@ -33,8 +33,10 @@ constexpr const char *deviceTypeToString(DeviceType type)
     return "unknown";
 }
 
-// JSON uses the same text as deviceTypeToString, so there is only one list of names.
-// Returns NONE if the text is not a known type.
+/**
+ * @brief JSON uses the same text as deviceTypeToString, so there is only one list of names.
+ * Returns NONE if the text is not a known type.
+ */
 inline DeviceType deviceTypeFromString(const char *text)
 {
     if (!text)

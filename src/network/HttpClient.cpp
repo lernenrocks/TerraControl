@@ -27,37 +27,12 @@ namespace HttpClient
 {
     int get(const char *ip, const char *uri, WiFiClient &client, const char *authHeader)
     {
-        if (!client.connect(ip, 80, 3000))
-        {
-            client.stop();
-            return -1;
-        }
-        char url[URL_PATH_LEN];
-        snprintf(url, sizeof(url), "/%s", uri);
-        client.printf("GET %s HTTP/1.1\r\nHost: %s\r\n", url, ip);
-        if (authHeader)
-            client.printf("Authorization: %s\r\n", authHeader);
-        client.printf("Connection: close\r\n\r\n");
-
+        const int code = sendGet(ip, uri, client, authHeader);
+        // skip the remaining headers up to the empty line, the body stays in the stream
         char lineBuffer[HTTP_HEADER_LINE_MAX];
-        int code = 0;
-        unsigned long start = millis();
-        while ((client.connected() || client.available()) && (millis() - start) < TCP_MAX_TIME)
+        const unsigned long start = millis();
+        while (millis() - start < TCP_MAX_TIME && readLine(client, lineBuffer, sizeof(lineBuffer)) > 0)
         {
-            if (!client.available())
-            {
-                vTaskDelay(pdMS_TO_TICKS(10));
-                continue;
-            }
-            size_t lineLen = readLine(client, lineBuffer, sizeof(lineBuffer));
-            if (lineLen == 0)
-                break;
-            if (code == 0)
-            {
-                int c = extractHTTPCode(lineBuffer);
-                if (c != -1)
-                    code = c;
-            }
         }
         return code;
     }
@@ -65,21 +40,20 @@ namespace HttpClient
     size_t readLine(WiFiClient &client, char *buffer, size_t bufferSize)
     {
         size_t len = 0;
-        unsigned long start = millis();
-        while (len < bufferSize - 1)
+        const unsigned long start = millis();
+        while (millis() - start < TCP_MAX_TIME)
         {
             if (!client.available())
             {
-                if (!client.connected() || (millis() - start) >= TCP_MAX_TIME)
+                if (!client.connected())
                     break;
                 vTaskDelay(pdMS_TO_TICKS(5));
                 continue;
             }
-            start = millis();
-            char c = client.read();
+            const char c = client.read();
             if (c == '\n')
                 break;
-            if (c != '\r')
+            if (c != '\r' && len < bufferSize - 1) // the rest of a longer line is dropped
                 buffer[len++] = c;
         }
         buffer[len] = '\0';

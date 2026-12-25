@@ -3,16 +3,16 @@
 
 #include <WiFiClient.h>
 
-constexpr size_t MAC_LEN = 6;         // raw MAC address bytes
-constexpr size_t MAC_STRING_LEN = 13; // normalized hex MAC string incl. terminator, e.g. "8cbfeaa03350"
-constexpr size_t IP_LEN = 16;         // "255.255.255.255" incl. terminator
+constexpr size_t MAC_LEN = 6;         ///< raw MAC address bytes
+constexpr size_t MAC_STRING_LEN = 13; ///< normalized hex MAC string incl. terminator, e.g. "8cbfeaa03350"
+constexpr size_t IP_LEN = 16;         ///< "255.255.255.255" incl. terminator
 
+/** @brief Conversions for MAC and IP addresses, no network access. */
 namespace NetworkUtils
 {
     /**
-     * @brief Normalisiert eine MAC-Adresse auf Kleinbuchstaben in-place.
-     *        Erwartet einen null-terminierten String ohne Trennzeichen (z.B. "8CBFEAA03350").
-     * @param mac Zu normalisierende MAC-Adresse.
+     * @brief Converts a MAC address to lower case in place.
+     * @param mac null-terminated text without separators (e.g. "8CBFEAA03350")
      */
     void normalizeMac(char *mac);
 

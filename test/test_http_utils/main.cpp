@@ -1,9 +1,6 @@
 /**
  * @file main.cpp
- * @brief Einstiegspunkt für die nativen Google Test Unit Tests.
- *
- * Wird von PlatformIO im [env:native] Build verwendet.
- * Registriert und führt alle TEST()-Blöcke aus.
+ * @brief Entry point of the native unit tests (pio test -e native), runs all TEST() blocks.
  */
 
 #include <gtest/gtest.h>

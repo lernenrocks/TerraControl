@@ -100,7 +100,7 @@ namespace DigestAuth
                           const char *user, const char *password, WiFiClient &wifiClient)
     {
 
-        // first handshake: retrieve auth challenge (realm, nonce)
+        // first request: retrieve auth challenge (realm, nonce)
         int firstCode = HttpClient::sendGet(ip, uri, wifiClient);
         if (firstCode == -1)
         {
@@ -122,7 +122,7 @@ namespace DigestAuth
             size_t lineLen = HttpClient::readLine(wifiClient, lineBuffer, sizeof(lineBuffer));
             if (lineLen == 0)
                 break;
-            // 2. Extract realm und nonce aus WWW-Authenticate
+            // extract realm and nonce from WWW-Authenticate
             /* e.g.
              Digest qop="auth", realm="shellyplugsg3-8cbfeaa03350", nonce="1773258266", algorithm=SHA-256
              */
@@ -144,7 +144,7 @@ namespace DigestAuth
             wifiClient.stop();
             return -1;
         }
-        // 3. Digest Response berechnen
+        // compute the digest response
         // ha1 = SHA256(user:realm:password)
         // ha2 = SHA256("GET:"+uri)
         // response=SHA256(ha1:nonce:nc:cnonce:auth:ha2)
@@ -173,7 +173,7 @@ namespace DigestAuth
         SecureUtils::ensureZero(ha1, sizeof(ha1));
         sha256Hex(responseInput, responseHash, strlen(responseInput));
 
-        // 4. Response
+        // second request, with credentials
         char autorizationHeader[AUTORIZATION_HEADER_MAX];
         snprintf(autorizationHeader, sizeof(autorizationHeader),
                  "Digest username=\"%s\", realm=\"%s\", nonce=\"%s\", uri=\"%s\","
