@@ -95,6 +95,29 @@ namespace Controller
                 addSchedules(*device);
         }
     }
+    bool removeDevice(const ApDeviceRegistry::Lock &lock, uint8_t deviceId)
+    {
+        for (size_t i=0;i<schedules.size();)
+        {
+            DailySchedule *schedule = schedules[i];
+            if(schedule->getRelayDeviceId()==deviceId)
+            {
+                if(!schedule->clear())
+                    return false;
+                delete schedule;
+                schedules.erase(schedules.begin()+i);
+                continue;
+            }
+        const MeasurementRef ref = schedule->getMeasurement();
+        if(ref.source == MeasurementRef::Source::REMOTE && ref.remoteDeviceId == deviceId)
+        {
+            if(!schedule->setMeasurement(MeasurementRef()))
+                return false;
+        }
+        i++;
+        }
+        return ApDeviceRegistry::remove(deviceId);
+    }
     void update(unsigned long now, std::optional<uint32_t> dayTimeSeconds)
     {
         ApDeviceRegistry::Lock lock;

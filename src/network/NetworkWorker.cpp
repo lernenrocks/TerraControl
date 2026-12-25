@@ -39,16 +39,23 @@ namespace
                 return;
             device->getMac(mac, sizeof(mac));
             device->getUsername(user, sizeof(user));
-            device->getPassword(password, sizeof(password));
             // return values not checked on purpose: a failed read ends in a failed request (no IP /
-            // 401), phase 3 marks the device offline and OFFLINE_RETRY throttles further attempts
+            // 401), phase 3 marks the device offline
         }
         bool ok = false;
         bool sent[MAX_REQUESTS_PER_DEVICE] = {};
         char ip[16] = {};
         StaticJsonDocument<6144> doc;
-        if (WiFiManager::resolveIp(mac, ip, sizeof(ip)))
+        const bool connected = WiFiManager::resolveIp(mac, ip, sizeof(ip)); // at our access point
+        if (connected)
         {
+            { // only now: a missing device is looked up every cycle, that must not read the NVS
+                ApDeviceRegistry::Lock lock;
+                ApDevice *device = ApDeviceRegistry::find(lock, id);
+                if (!device)
+                    return;
+                device->getPassword(password, sizeof(password));
+            }
             // Switch requests
             for (uint8_t i = 0; i < count; i++)
             {
@@ -83,7 +90,8 @@ namespace
             if (!device)
                 return;
             const bool wasOnline = device->isOnline();
-            device->setLastTry(now);
+            if (connected) // OFFLINE_RETRY is for silent devices, a missing one is looked up again in the next cycle
+                device->setLastTry(now);
             if (ok)
             {
                 device->applyResponse(doc.as<JsonObjectConst>(), now);

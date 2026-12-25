@@ -106,6 +106,8 @@ namespace WiFiManager
         {
             if (memcmp(mac, netifList.sta[i].mac, MAC_LEN) == 0)
             {
+                if (netifList.sta[i].ip.addr == 0) // connected, but no IP yet
+                    return false;
                 return NetworkUtils::ipToChar(buffer, netifList.sta[i].ip.addr, len);
             }
         }

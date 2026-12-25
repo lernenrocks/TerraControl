@@ -250,7 +250,7 @@ namespace
         {
             ApDeviceRegistry::Lock lock;
             for (uint8_t id = 0; id < DEVICE_MAX; id++)
-                ApDeviceRegistry::remove(id);
+                Controller::removeDevice(lock, id);
         }
         void SetUp() override
         {
@@ -666,4 +666,81 @@ TEST_F(ControllerMinTimes, ManualChangeRightAfterSwitchingGoesOutAtOnce)
     ASSERT_TRUE(plugOn);
     mode(RelayMode::FORCED_OFF);
     EXPECT_LE(run(30), 2);
+}
+
+// ---------- remove a device ----------
+// every test starts with all devices and schedules again
+namespace
+{
+    class ControllerRemove : public ControllerSchedules
+    {
+    protected:
+        static void SetUpTestSuite() {}
+        static void TearDownTestSuite() {}
+        void SetUp() override
+        {
+            ControllerSchedules::SetUpTestSuite();
+            ControllerSchedules::SetUp();
+        }
+        void TearDown() override
+        {
+            FakeNvs::failWrites = false;
+            ControllerSchedules::TearDown();
+            ControllerSchedules::TearDownTestSuite();
+        }
+        static bool remove(uint8_t id)
+        {
+            ApDeviceRegistry::Lock lock;
+            return Controller::removeDevice(lock, id);
+        }
+        static bool exists(uint8_t id)
+        {
+            ApDeviceRegistry::Lock lock;
+            return ApDeviceRegistry::find(lock, id) != nullptr;
+        }
+        static bool hasSchedule(uint8_t deviceId, uint8_t entityIdx)
+        {
+            char ns[NvsStorage::NVS_KEY_LEN] = {};
+            snprintf(ns, sizeof(ns), "sched_%u_%u", deviceId, entityIdx);
+            return FakeNvs::keyCount(ns) > 0;
+        }
+    };
+}
+
+TEST_F(ControllerRemove, TakesAllSchedulesOfTheDevice)
+{
+    ASSERT_TRUE(hasSchedule(TWO_RELAYS, 0) && hasSchedule(TWO_RELAYS, 1));
+    ASSERT_TRUE(remove(TWO_RELAYS));
+    EXPECT_FALSE(exists(TWO_RELAYS));
+    EXPECT_FALSE(hasSchedule(TWO_RELAYS, 0));
+    EXPECT_FALSE(hasSchedule(TWO_RELAYS, 1));
+    Controller::update(T, 9 * H);
+    EXPECT_TRUE(wantsOn(FIXED)) << "the others go on";
+    EXPECT_TRUE(hasSchedule(LOCAL, 0) && hasSchedule(REMOTE, 0));
+}
+
+TEST_F(ControllerRemove, ReaderOfItsMeasurementStaysWithoutMeasurement)
+{
+    ASSERT_TRUE(remove(FIXED)); // REMOTE reads its power
+    EXPECT_TRUE(exists(REMOTE));
+    DailySchedule stored(REMOTE, 0);
+    ASSERT_TRUE(stored.load());
+    EXPECT_EQ(stored.getMeasurement().source, MeasurementRef::Source::NONE);
+    EXPECT_FLOAT_EQ(stored.getHysteresis(), 2) << "the rest is kept";
+    DailySchedule local(LOCAL, 0);
+    ASSERT_TRUE(local.load());
+    EXPECT_EQ(local.getMeasurement().source, MeasurementRef::Source::LOCAL) << "not affected";
+    Controller::update(T, NOON);
+    EXPECT_EQ(decidedAt(REMOTE), 0u);
+}
+
+TEST_F(ControllerRemove, FailedWriteKeepsTheDevice)
+{
+    FakeNvs::failWrites = true;
+    EXPECT_FALSE(remove(TWO_RELAYS));
+    FakeNvs::failWrites = false;
+    EXPECT_TRUE(exists(TWO_RELAYS));
+    Controller::update(T, 9 * H);
+    EXPECT_TRUE(wantsOn(TWO_RELAYS, 1)) << "still works";
+    EXPECT_TRUE(remove(TWO_RELAYS)) << "second try";
 }

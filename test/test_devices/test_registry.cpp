@@ -136,20 +136,76 @@ TEST_F(Registry, RemoveErasesTheNvs)
     EXPECT_FALSE(ApDeviceRegistry::remove(DEVICE_MAX)) << "id out of range";
 }
 
-// the same Shelly onboarded again replaces the old device (wizard will ask first, later)
-TEST_F(Registry, DuplicateMacReplacesTheOldDevice)
+TEST_F(Registry, DefectiveSlotCanBeRemoved)
+{
+    FakeNvs::setInt(NS0, "devType", static_cast<int>(DeviceType::SHELLY_GEN2)); // no MAC
+    ApDeviceRegistry::init();
+    ApDeviceRegistry::Lock lock;
+    ASSERT_EQ(ApDeviceRegistry::getFreeSlots(), DEVICE_MAX - 1);
+    EXPECT_TRUE(ApDeviceRegistry::remove(0));
+    EXPECT_EQ(ApDeviceRegistry::getFreeSlots(), DEVICE_MAX);
+}
+
+TEST_F(Registry, FailedEraseKeepsTheDevice)
 {
     ApDeviceRegistry::Lock lock;
-    ASSERT_TRUE(create(TEST_MAC, "old"));
-    ASSERT_TRUE(create(macFor(1).c_str()));
-    ASSERT_TRUE(create("8CBFEAA03350", "new")) << "same MAC in capitals";
+    ASSERT_TRUE(create(TEST_MAC));
+    FakeNvs::failWrites = true;
+    EXPECT_FALSE(ApDeviceRegistry::remove(0));
+    FakeNvs::failWrites = false;
+    EXPECT_NE(ApDeviceRegistry::find(lock, uint8_t(0)), nullptr);
+}
 
-    EXPECT_EQ(ApDeviceRegistry::getFreeSlots(), DEVICE_MAX - 2);
-    const uint8_t mac[MAC_LEN] = {0x8c, 0xbf, 0xea, 0xa0, 0x33, 0x50};
-    ApDevice *device = ApDeviceRegistry::find(lock, mac);
+// the same Shelly onboarded again, e.g. after its factory reset: only the password is new
+TEST_F(Registry, KnownMacKeepsEverythingButThePassword)
+{
+    ApDeviceRegistry::Lock lock;
+    ASSERT_TRUE(create(macFor(1).c_str()));
+    ASSERT_TRUE(create(TEST_MAC, "mine"));
+    ASSERT_TRUE(ApDeviceRegistry::remove(0)); // a lower slot is free: must not be used
+    ApDevice *device = ApDeviceRegistry::find(lock, uint8_t(1));
     ASSERT_NE(device, nullptr);
-    EXPECT_EQ(nameOf(device), "new");
-    EXPECT_EQ(device->getId(), 0) << "lowest free slot after removing the old one";
+    ASSERT_TRUE(relayAt(*device, 0)->setFailsafeSeconds(77));
+
+    JsonDoc doc;
+    JsonObject data = plugS(doc, "8CBFEAA03350"); // same MAC in capitals
+    data["name"] = "other";
+    data["password"] = "new-password";
+    ASSERT_TRUE(ApDeviceRegistry::create(data));
+
+    EXPECT_EQ(ApDeviceRegistry::find(lock, uint8_t(1)), device);
+    EXPECT_EQ(ApDeviceRegistry::getFreeSlots(), DEVICE_MAX - 1);
+    EXPECT_EQ(nameOf(device), "mine");
+    EXPECT_EQ(relayAt(*device, 0)->getFailsafeSeconds(), 77);
+    char password[DEVICE_PASSWORD_LEN] = {};
+    ASSERT_TRUE(device->getPassword(password, sizeof(password)));
+    EXPECT_STREQ(password, "new-password");
+}
+
+TEST_F(Registry, KnownMacNeedsNoFreeNvs)
+{
+    ApDeviceRegistry::Lock lock;
+    ASSERT_TRUE(create(TEST_MAC));
+    FakeNvs::setUsableFreeEntries(39);
+    EXPECT_TRUE(create(TEST_MAC));
+}
+
+TEST_F(Registry, KnownMacWithInvalidPasswordChangesNothing)
+{
+    ApDeviceRegistry::Lock lock;
+    ASSERT_TRUE(create(TEST_MAC));
+    for (const std::string &bad : {std::string(), std::string(DEVICE_PASSWORD_LEN, 'x')})
+    {
+        JsonDoc doc;
+        JsonObject data = plugS(doc);
+        data["password"] = bad;
+        EXPECT_FALSE(ApDeviceRegistry::create(data));
+    }
+    ApDevice *device = ApDeviceRegistry::find(lock, uint8_t(0));
+    ASSERT_NE(device, nullptr);
+    char password[DEVICE_PASSWORD_LEN] = {};
+    ASSERT_TRUE(device->getPassword(password, sizeof(password)));
+    EXPECT_STREQ(password, TEST_PASSWORD);
 }
 
 TEST_F(Registry, FindByMac)

@@ -28,7 +28,7 @@ ApDevice *ApDevice::onboard(uint8_t id, JsonObjectConst data)
         return nullptr;
     if (!device->write(data))
     {
-        device->erase();
+        device->erase(id);
         delete device;
         return nullptr;
     }
@@ -221,12 +221,12 @@ ApDevice::~ApDevice()
     for (EntityBase *entity : entities)
         delete entity; // delete on nullptr is a no-op
 }
-void ApDevice::erase()
+bool ApDevice::erase(uint8_t id)
 {
     char ns[NvsStorage::NVS_KEY_LEN] = {};
-    nvsNamespace(_id, ns, sizeof(ns));
+    nvsNamespace(id, ns, sizeof(ns));
     NvsStorage::Session session(ns, false);
-    NvsStorage::clearNamespace();
+    return NvsStorage::clearNamespace();
 }
 
 // The device answered a status request: it is reachable. MAC verification happens
@@ -273,6 +273,15 @@ bool ApDevice::getPassword(char *buffer, size_t len) const
     nvsNamespace(_id, ns, sizeof(ns));
     NvsStorage::Session session(ns, true);
     return NvsStorage::readString(CONFIG_KEY_DEVICE_PASSWORD, buffer, len);
+}
+bool ApDevice::setPassword(const char *password)
+{
+    if (!password || strlen(password) == 0 || strlen(password) >= DEVICE_PASSWORD_LEN)
+        return false;
+    char ns[NvsStorage::NVS_KEY_LEN] = {};
+    nvsNamespace(_id, ns, sizeof(ns));
+    NvsStorage::Session session(ns, false);
+    return NvsStorage::writeString(CONFIG_KEY_DEVICE_PASSWORD, password);
 }
 
 DeviceType ApDevice::getDeviceType() const
