@@ -5,16 +5,6 @@
 #include <cstdio>
 namespace NetworkUtils
 {
-    void normalizeMac(char *mac)
-    {
-        for (int i = 0; mac[i] != 0; i++)
-        {
-            if (mac[i] >= 'A' && mac[i] <= 'F')
-            {
-                mac[i] += 'a' - 'A';
-            }
-        }
-    }
     bool macBytesToChar(char *out, const uint8_t byteMac[6], size_t len){
         if (len < MAC_STRING_LEN)
             return false;

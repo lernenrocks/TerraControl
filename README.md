@@ -260,7 +260,7 @@ Installed automatically by PlatformIO:
 
 ## Testing
 
-- **Unit tests** run on the PC with GoogleTest, no hardware needed: `pio test -e native` (194 tests: device layer, switching logic incl. `millis()` overflow, daily schedules, controller, MAC/HTTP helpers). The real source files run unchanged against fakes for Arduino, FreeRTOS and the NVS.
+- **Unit tests** run on the PC with GoogleTest, no hardware needed: `pio test -e native` (189 tests: device layer, switching logic incl. `millis()` overflow, daily schedules, controller, MAC/HTTP helpers). The real source files run unchanged against fakes for Arduino, FreeRTOS and the NVS.
 - **Integration tests** run manually on real Shelly plugs, see [checklist and results](docs/integrationstests.md). A timed relay test sequence can be compiled in with `-D HW_TEST_SEQUENCE` (see `platformio.ini`).
 
 ## How This Project Is Developed

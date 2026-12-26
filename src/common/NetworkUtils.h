@@ -11,12 +11,6 @@ constexpr size_t IP_LEN = 16;         ///< "255.255.255.255" incl. terminator
 namespace NetworkUtils
 {
     /**
-     * @brief Converts a MAC address to lower case in place.
-     * @param mac null-terminated text without separators (e.g. "8CBFEAA03350")
-     */
-    void normalizeMac(char *mac);
-
-    /**
      * @brief converts a mac address in bytes to char array
      * @param out buffer for mac as char
      * @param byteMac mac as byte array to convert

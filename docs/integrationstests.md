@@ -2,7 +2,14 @@
 
 To be performed manually before every merge to `main`.
 
-## Current Checklist (Soft-AP, Device/Entity layer, switching model B)
+The current expectations are in the newest section at the end. Results of the earlier prototype (mDNS, `DataHub`)
+are in the git history of this file.
+
+## First hardware test (2026-11-29, older state)
+
+> Rows 1, 2 and 10 cannot be repeated like this: onboarding from `wifi_config.h` and the hardcoded DHT22 rule were
+> removed since then, and the log lines have changed (see below the table).
+
 
 Test setup: MainUnit (ESP32 DevKit V1) with its own access point, 3 Shelly Plug S Gen3 onboarded from
 `wifi_config.h`, a ~50 W lamp on device 0, DHT22 on GPIO 25. Flash erased once (`pio run -t erase`).
@@ -88,57 +95,3 @@ Not covered here: the minimum off time after a plug dropped by itself (110 s pas
 switched on again, so the 60 s never applied) - native test `DropWhileOfflineStartsThePause`.
 
 Still open: Power Strip Gen4 and Outdoor Plug S Gen3 (need their own templates), unknown MAC ignored.
-
----
-
-> **Prototype results.** The checklist below documents tests run on the
-> prototype (mDNS discovery, `DataHub`, `WiFiWorker`), before the Soft-AP
-> and the Device/Entity redesign. Those modules no longer exist.
-
----
-
-## Prototype Checklist
-
-Test setup: 3 Shelly Gen2/3 devices with hardcoded MACs, ESP32 in local network.
-
-### 1. mDNS Discovery
-
-**Precondition:** All 3 Shellys plugged in and connected to WiFi.
-
-- [x] Start ESP32 — All 3 Shellys found via mDNS and registered in DataHub
-- [x] Check Serial log — No `[ERROR]` during discovery
-
----
-
-### 2. MAC Verification
-
-**Precondition:** One Shelly with unknown MAC in the network (e.g. temporarily add a foreign Shelly).
-
-- [x] ESP32 attempts to contact unknown Shelly — MAC check fails, device is not added to DataHub
-- [x] Check Serial log — device shows as `OFFLINE / never seen`, not switched
-
----
-
-### 3. Switching
-
-**Precondition:** All 3 Shellys found via mDNS, `online == true`.
-
-- [x] Switch relay on (`turn=on`) — Shelly switches on, `getStatus()` confirms `output == true`
-- [x] Switch relay off (`turn=off`) — Shelly switches off, `getStatus()` confirms `output == false`
-- [x] Switch all 3 Shellys in sequence — No connection errors, all respond with HTTP 200
-
----
-
-### 4. Stability Test
-
-**Precondition:** Normal operation, all Shellys online.
-
-- [x] Run ESP32 for >5 minutes — No crash, no watchdog reset (tested 3h)
-- [x] Check Serial log after 5 minutes — No unexpected `[ERROR]`
-- [x] Compare `[HEAP]` entries in Serial log — Free heap remains stable — no continuous decline
-
----
-
-## Not yet tested (deliberately omitted)
-
-**Offline/Online cycle** (unplugging and replugging a Shelly) — will be documented once the user-facing Shelly management is stable.
